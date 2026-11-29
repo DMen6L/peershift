@@ -33,7 +33,7 @@ The final implementation will evaluate these components within a decentralized t
 
 - Python — Core implementation
 - PyTorch — Implemented CPU learning framework
-- MPI / mpi4py — Implemented IID training with all four current policies and model transport
+- MPI / mpi4py — Implemented IID training with all four baseline policies plus adaptive exploration and model transport
 - SONAR — Optional integration, only if compatible with the required MPI execution model
 - Docker Compose — Optional later packaging for MPI clients
 - Linux NetEm — Planned network latency and bandwidth simulation
@@ -52,7 +52,7 @@ Implemented:
 
 These functions provide the foundation for future collapse detection and adaptive peer-selection experiments.
 
-Single-process MNIST gossip learning is implemented for IID Top-K, random, and fixed-exploration experiments. MPI ranks can exchange models using fixed patterns or discover all frozen models and select closest collaborators locally. MPI ranks can train IID or controlled label-skew MNIST through `mpi-train`; adaptive exploration remains future work.
+Single-process MNIST gossip learning is implemented for IID Top-K, random, and fixed-exploration experiments. MPI ranks can exchange models using fixed patterns or discover all frozen models and select closest collaborators locally. MPI ranks can train IID or controlled label-skew MNIST through `mpi-train`; rule-based adaptive exploration is now implemented; controlled research evaluation remains pending.
 
 ## Roadmap
 
@@ -65,8 +65,8 @@ See [the SONAR reimplementation guide](docs/SONAR_REIMPLEMENTATION_GUIDE.md) for
 - [x] Implement initial peer-selection functions
 - [x] Implement basic collaboration metrics
 - [x] Build a reproducible multi-client simulation
-- [ ] Implement validation-plateau detection
-- [ ] Implement adaptive exploration and recovery logic
+- [x] Implement validation-progress detection with explicit heuristic thresholds
+- [x] Implement rule-based adaptive exploration and cooldown
 - [x] Implement MPI model-transport demo with one process per client and real peer messages
 - [x] Integrate IID closest-peer training with MPI
 - [x] Extend MPI training to Top-K, random and fixed exploration
@@ -103,7 +103,7 @@ Run instructions are in [backend/README.md](backend/README.md). Selection simula
 
 ## Running PeerShift
 
-[Backend setup and commands](backend/README.md) cover the dependency-free selector simulator and serial MNIST training. Learning supports all four current policies with IID or controlled label-skew data.
+[Backend setup and commands](backend/README.md) cover the dependency-free selector simulator and serial MNIST training. Learning supports all four baseline policies plus adaptive exploration with IID or controlled label-skew data.
 
 | Command | Purpose | Instructions |
 | --- | --- | --- |
@@ -125,12 +125,16 @@ The independent SONAR migration now includes `closest` selection of multiple act
 
 ## MPI core collaboration
 
-The `mpi-collaborate` command runs independent ranks using multi-peer transfers, dense frozen-model discovery, closest selection and receiver-local aggregation. It reuses discovered snapshots and counts discovery traffic separately from selected model contributions. This is a seeded fixture simulation without training; see [MPI launch instructions](docs/MPI_TRANSPORT.md#multi-peer-core-collaboration) for the four-client example, outputs and limitations. IID training with all four existing policies is available through `mpi-train`; see the training section of the MPI guide.
+The `mpi-collaborate` command runs independent ranks using multi-peer transfers, dense frozen-model discovery, closest selection and receiver-local aggregation. It reuses discovered snapshots and counts discovery traffic separately from selected model contributions. This is a seeded fixture simulation without training; see [MPI launch instructions](docs/MPI_TRANSPORT.md#multi-peer-core-collaboration) for the four-client example, outputs and limitations. IID training with all four baseline policies plus adaptive exploration is available through `mpi-train`; see the training section of the MPI guide.
 
 ## IID MPI training
 
-The `mpi-train` command connects actual MNIST local training to MPI discovery and receiver-local merging, with one client per process and identical initial weights. Profiles are available for closest, Top-K, random and fixed exploration, with both distance metrics and aggregation rules supported. See [MPI training instructions](docs/MPI_TRANSPORT.md#iid-training-across-mpi-ranks) and `backend/configs/train_mpi_closest.toml` for the small three-client run. Controlled label-skew data is implemented; adaptive exploration remains a future increment.
+The `mpi-train` command connects actual MNIST local training to MPI discovery and receiver-local merging, with one client per process and identical initial weights. Profiles are available for closest, Top-K, random and fixed exploration, with both distance metrics and aggregation rules supported. See [MPI training instructions](docs/MPI_TRANSPORT.md#iid-training-across-mpi-ranks) and `backend/configs/train_mpi_closest.toml` for the small three-client run. Controlled label-skew data is implemented; rule-based adaptive exploration is available; learned controllers remain a separate research direction.
 
 ## Controlled non-IID training
 
-Use `partition="label_skew"` with `labels_per_client` to assign fixed-size class-restricted training and validation sets. Both serial and MPI runners support all four current policies. The shared example is `backend/configs/train_label_skew.toml`; IID remains the default. See [non-IID data instructions](docs/NON_IID_DATA.md) for the allocator, coverage checks, artifacts and verification.
+Use `partition="label_skew"` with `labels_per_client` to assign fixed-size class-restricted training and validation sets. Both serial and MPI runners support all four baseline policies plus adaptive exploration. The shared example is `backend/configs/train_label_skew.toml`; IID remains the default. See [non-IID data instructions](docs/NON_IID_DATA.md) for the allocator, coverage checks, artifacts and verification.
+
+## Adaptive PeerShift policy
+
+`policy="adaptive"` combines persistent concentration with insufficient local validation improvement, temporarily explores outside Top-K, then cools down. It uses existing neural-network training and one collaborator in both serial/MPI runners. See [adaptive exploration instructions](docs/ADAPTIVE_EXPLORATION.md) for matched example configs, untuned thresholds, state timing, logs and testing. Held-out test results never enter decisions.

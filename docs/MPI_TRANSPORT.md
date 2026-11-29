@@ -93,7 +93,7 @@ Dense exact discovery is a correctness reference, not sparse or communication-ef
 
 Outputs also include resolved `config.toml`, `manifest.json`, human/machine summaries and each rank's `rank-<id>/final_model.pt` checkpoint. Models are written by their owning ranks, not gathered by rank zero. The manifest records the Git revision when available, dependencies, fixture initialization and discovery mode. `runtime_seconds` is rank zero's elapsed time through result collection/checkpoint writing, before final synchronization. Checkpoints can be loaded with `torch.load(path, weights_only=True)` for small serial-reference comparisons. This runner assumes a shared output path on one host; multi-host deployment remains unvalidated.
 
-Separate-process reproducibility compares model tensors and deterministic record values, excluding timing fields and timing-dependent logging sizes. Verification uses the strict learning/MPI suite above, real launchers with process-group timeouts, full-tensor serial references, malformed inputs and large multi-request payloads. IID and controlled label-skew MPI training are available below; adaptive exploration and network experiments remain future increments.
+Separate-process reproducibility compares model tensors and deterministic record values, excluding timing fields and timing-dependent logging sizes. Verification uses the strict learning/MPI suite above, real launchers with process-group timeouts, full-tensor serial references, malformed inputs and large multi-request payloads. IID and controlled label-skew MPI training are available below; adaptive exploration is implemented, while network experiments remain future work.
 
 ## IID training across MPI ranks
 
@@ -119,7 +119,7 @@ Each rank trains for exactly `local_steps` using only its assigned training subs
 
 Partition generation and client initialization are shared with the serial runner. Minibatch shuffles use an independent generator seeded with `seed + client_id + 1`. Received tensors are restored to the serial model's state-dictionary order before scoring, avoiding distance-rounding differences from alphabetical packing. The parity contract is same configurations, corpus, partitions, initial weights, batches, peer choices and complete updated tensors, with float32 `rtol=1e-6`, `atol=1e-6`. Current verification is single-host CPU with the deterministic MLP and `ToTensor`; it does not extend to random transforms, dropout, arbitrary architectures or cross-platform bitwise equivalence.
 
-Local validation is evaluated immediately before and after merging. Held-out test results are observational and never enter selection or aggregation. Initial evaluation uses round -1. Positive aggregation benefit is the validation-loss reduction from the entire merge; it does not attribute benefit to an individual peer or establish long-term improvement. Controlled label-skew learning is now available; adaptive exploration remains future work.
+Local validation is evaluated immediately before and after merging. Held-out test results are observational and never enter selection or aggregation. Initial evaluation uses round -1. Positive aggregation benefit is the validation-loss reduction from the entire merge; it does not attribute benefit to an individual peer or establish long-term improvement. Controlled label-skew learning is now available; adaptive exploration is implemented in both training runners.
 
 ### Training outputs and costs
 
@@ -133,7 +133,7 @@ The default profile has **nine aggregation events, eighteen total local steps, e
 
 `runtime_seconds` covers MPI setup (including loading/downloading), training, communication, evaluations and checkpoint completion before root writes the summary. Per-rank phase and complete algorithm-round durations are recorded separately, as defined below. Summary `additional_validation_seconds` sums rank times; it is not parallel wall time. The serial runner's existing runtime boundary differs, so do not interpret their raw runtime fields as a controlled performance comparison.
 
-The strict suite includes real MPI training with offline deterministic datasets, serial-reference comparison of choices/diagnostics/final tensors, epoch-boundary continuation, separate-launch reproducibility, root-only download calls and bounded setup/local-training failure cases. Small cached-MNIST runs are execution checks, not evidence of policy superiority. Multi-host runs, adaptive control and network experiments remain pending. Controlled label-skew partitions are available in both training runners.
+The strict suite includes real MPI training with offline deterministic datasets, serial-reference comparison of choices/diagnostics/final tensors, epoch-boundary continuation, separate-launch reproducibility, root-only download calls and bounded setup/local-training failure cases. Small cached-MNIST runs are execution checks, not evidence of policy superiority. Multi-host runs and controlled network experiments remain pending; rule-based adaptive control is implemented. Controlled label-skew partitions are available in both training runners.
 
 
 ### Timing boundaries and code provenance
@@ -178,3 +178,7 @@ Verification compares complete serial/MPI tensors, selections, evaluations, aggr
 ## Controlled non-IID partitions
 
 The same `mpi-train` command accepts `backend/configs/train_label_skew.toml`. Its three clients each receive four classes with fixed train/validation counts, covering all ten MNIST digits across the network. Rank zero allocates once and broadcasts exact indices and label-assignment digests; workers validate local label metadata before training. Existing peer policies, full-snapshot discovery accounting and averaging remain unchanged. See [non-IID data instructions](NON_IID_DATA.md) for the complete contract and paired serial/MPI commands.
+
+## Adaptive peer selection
+
+`mpi-train` also supports `policy="adaptive"` for single-peer IID and label-skew training. Each rank owns its controller; decisions use only prior local peer choices and completed validation losses. Existing discovery, model averaging, initialization and training budgets are preserved. Controller traces join the existing logging gather. See [adaptive instructions](ADAPTIVE_EXPLORATION.md) for 30-round examples, explicit state transitions, fresh-history rules and research limitations.

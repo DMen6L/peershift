@@ -25,7 +25,7 @@ The first independent semantic baseline adds deterministic `closest` selection o
 
 Start with a single dataset, small model, synchronous rounds, and static client membership. A single-process simulator may coordinate execution, but clients must select peers and aggregate locally without a central model aggregator. Asynchronous training, client churn, privacy mechanisms, production deployment, and a web interface are outside the initial scope.
 
-**Mandatory distributed execution requirement:** implement the future distributed simulator using MPI through `mpi4py`, with one rank per client. Each rank owns its model, optimizer, data partition, peer history, and eventual controller state. Real MPI messages must carry peer model parameters; an in-process loop or containers alone do not satisfy this requirement. The current single-process implementation remains the reference for correctness. Optional MPI dependencies and a fixed-peer exchange demo are now implemented. IID MPI training for all four existing policies is implemented with identical initial weights and explicitly accounted dense discovery. Adaptive exploration and multi-host validation remain pending.
+**Mandatory distributed execution requirement:** implement the future distributed simulator using MPI through `mpi4py`, with one rank per client. Each rank owns its model, optimizer, data partition, peer history, and eventual controller state. Real MPI messages must carry peer model parameters; an in-process loop or containers alone do not satisfy this requirement. The current single-process implementation remains the reference for correctness. Optional MPI dependencies and a fixed-peer exchange demo are now implemented. IID MPI training for all four baseline policies plus adaptive exploration is implemented with identical initial weights and explicitly accounted dense discovery. Adaptive exploration is implemented; multi-host validation remains pending.
 
 ## Milestones and completion gates
 
@@ -52,6 +52,8 @@ Complete when identical configurations and seeds reproduce selection logs, self-
 
 ### M2 — Implement detection and adaptive recovery
 
+**Implementation:** shared Normal/Exploring/Cooldown controller is integrated into serial/MPI IID and label-skew training. Synthetic and integration verification establish mechanics; thresholds are untuned and policy benefit still requires controlled experiments.
+
 Tasks:
 - Specify plateau detection using a rolling validation-loss window, minimum improvement, warmup, and patience.
 - Combine sustained concentration with sustained plateau as a warning condition. Treat this as a heuristic, not proof of harmful collapse.
@@ -75,7 +77,7 @@ Complete when every client trains and aggregates peer models, a small end-to-end
 
 ### M4 — Implement MPI distributed simulation
 
-**Partial progress:** `mpi-demo` exchanges and averages known models across real MPI ranks. `mpi-collaborate` adds multi-peer transport, dense full-snapshot discovery, closest-peer selection and local aggregation using distinct seeded fixture models. The separate `mpi-train` runner trains IID MNIST clients with Top-K, random, fixed exploration or closest selection and validates serial-reference parity. Adaptive exploration and multi-host validation remain pending. See [MPI transport instructions](docs/MPI_TRANSPORT.md). The IID baseline-policy training/reference gate is implemented; full M4 validation and remaining tasks below still apply.
+**Partial progress:** `mpi-demo` exchanges and averages known models across real MPI ranks. `mpi-collaborate` adds multi-peer transport, dense full-snapshot discovery, closest-peer selection and local aggregation using distinct seeded fixture models. The separate `mpi-train` runner trains IID MNIST clients with Top-K, random, fixed exploration or closest selection and validates serial-reference parity. Adaptive exploration is implemented; multi-host validation remains pending. See [MPI transport instructions](docs/MPI_TRANSPORT.md). The IID baseline-policy training/reference gate is implemented; full M4 validation and remaining tasks below still apply.
 
 Tasks:
 - Add the required MPI execution backend using `mpi4py`, with dependencies in an optional install extra so the single-process reference remains lightweight. Document a supported MPI runtime and launcher. Require the rank count to equal the configured client count; use stable rank-to-client mapping.
@@ -135,7 +137,7 @@ Equal exchanges do not imply equal bytes or wall-clock time. Report those costs 
 2. **Implemented:** uniform-random and fixed exploration outside the Top-K pool. The existing history-based exploration primitive remains distinct.
 3. **Partially implemented:** PyTorch MNIST gossip learning with a configurable small MLP, ten clients by default, IID partitions, identical initialization, fixed local steps, and Top-K/random/fixed-exploration policies. Controlled label-skew partitions are implemented; controlled paired policy comparisons remain pending.
 4. Add synthetic detector tests and adaptive Normal/Exploring/Cooldown control, requiring concentration AND validation stagnation.
-5. **Partially implemented:** the MPI/mpi4py model-transport demo uses one rank per client. IID MPI training and reference parity are implemented for all four current policies; adaptive control, network experiments and final evaluation remain pending. SONAR is optional and must preserve MPI execution.
+5. **Partially implemented:** the MPI/mpi4py model-transport demo uses one rank per client. IID MPI training and reference parity are implemented for all four baseline policies plus adaptive exploration; controlled adaptive-policy comparisons, network experiments and final evaluation remain pending. SONAR is optional and must preserve MPI execution.
 
 For gossip learning, all clients train before selection/exchange. Aggregate receiver-side from immutable post-training snapshots, with default weights 0.5 own and 0.5 selected peer. The selected peer is not automatically updated. Use replaceable negative flattened-parameter distance initially. Keep training, controller-validation, and test data separate.
 
@@ -151,4 +153,8 @@ IID MPI training now records per-phase timing, algorithm-round duration through 
 
 ## Controlled non-IID training
 
-Use `partition="label_skew"` with `labels_per_client` to assign fixed-size class-restricted training and validation sets. Both serial and MPI runners support all four current policies. The shared example is `backend/configs/train_label_skew.toml`; IID remains the default. See [non-IID data instructions](docs/NON_IID_DATA.md) for the allocator, coverage checks, artifacts and verification.
+Use `partition="label_skew"` with `labels_per_client` to assign fixed-size class-restricted training and validation sets. Both serial and MPI runners support all four baseline policies plus adaptive exploration. The shared example is `backend/configs/train_label_skew.toml`; IID remains the default. See [non-IID data instructions](docs/NON_IID_DATA.md) for the allocator, coverage checks, artifacts and verification.
+
+## Adaptive PeerShift policy
+
+`policy="adaptive"` combines persistent concentration with insufficient local validation improvement, temporarily explores outside Top-K, then cools down. It uses existing neural-network training and one collaborator in both serial/MPI runners. See [adaptive exploration instructions](docs/ADAPTIVE_EXPLORATION.md) for matched example configs, untuned thresholds, state timing, logs and testing. Held-out test results never enter decisions.

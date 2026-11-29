@@ -1,4 +1,5 @@
 """Synchronous receiver-side gossip runner; no network transport."""
+from contextlib import nullcontext
 from dataclasses import dataclass, asdict
 from collections import deque
 import hashlib
@@ -16,6 +17,7 @@ from .learning import (make_model, snapshot, aggregate, aggregate_peers, aggrega
 from .selection import select_peer, closest_select
 from .detector import peer_entropy, repetition_rate, collaboration_metrics
 from .partitioning import label_skew_partitions, training_labels
+from .adaptive import AdaptiveSettings, AdaptiveController, controller_selection_fields, controller_summary
 
 
 @dataclass(frozen=True)
@@ -35,6 +37,15 @@ class TrainingConfig:
     hidden_size: int = 128
     policy: str = 'top_k'
     exploration_probability: float = 0.1
+    adaptive_history_window: int = 10
+    adaptive_loss_window: int = 6
+    adaptive_warmup_rounds: int = 10
+    adaptive_patience: int = 3
+    adaptive_entropy_threshold: float = .5
+    adaptive_min_relative_improvement: float = .01
+    adaptive_exploration_probability: float = .5
+    adaptive_exploration_rounds: int = 3
+    adaptive_cooldown_rounds: int = 5
     num_collaborators: int = 1
     similarity_metric: str = 'flat_l2'
     aggregation_rule: str = 'fixed_self'
@@ -55,7 +66,7 @@ class TrainingConfig:
         if type(self.num_collaborators) is not int or not 1 <= self.num_collaborators < self.num_clients:
             raise ValueError('Invalid collaborator count')
         if self.policy != 'closest' and self.num_collaborators != 1:
-            raise ValueError('Legacy policies select one peer; use closest for multiple collaborators')
+            raise ValueError('Only closest supports multiple collaborators')
         if self.similarity_metric not in ('flat_l2', 'sum_tensor_l2'):
             raise ValueError('Unknown similarity metric')
         if self.aggregation_rule not in ('fixed_self', 'uniform_self_and_peers'):
@@ -74,7 +85,8 @@ class TrainingConfig:
             raise ValueError('labels_per_client must be an integer in 1..10')
         if self.partition == 'label_skew' and min(self.train_per_client, self.validation_per_client) < self.labels_per_client:
             raise ValueError('Both train and validation budgets must be at least labels_per_client')
-        if self.policy not in ('top_k','random','fixed_exploration','closest') or self.partition not in ('iid','label_skew') or (self.dataset,self.model,self.device) != ('mnist','mlp','cpu'):
+        AdaptiveSettings.from_training(self)
+        if self.policy not in ('top_k','random','fixed_exploration','closest','adaptive') or self.partition not in ('iid','label_skew') or (self.dataset,self.model,self.device) != ('mnist','mlp','cpu'):
             raise ValueError('Unsupported training configuration')
 
     @classmethod
@@ -90,6 +102,7 @@ class LearningClient:
     batches: object
     validation: object
     history: deque
+    controller: AdaptiveController | None = None
 
 
 def cycle(loader):
@@ -146,7 +159,9 @@ def make_client(config, train, partition, initial, client_id):
                         shuffle=True, generator=generator)
     validation = DataLoader(Subset(train, partition['validation']), batch_size=config.batch_size)
     return LearningClient(model, torch.optim.SGD(model.parameters(), lr=config.learning_rate),
-                          cycle(loader), validation, deque(maxlen=config.history_window))
+                          cycle(loader), validation, deque(maxlen=config.history_window),
+                          AdaptiveController(AdaptiveSettings.from_training(config),client_id,config.num_clients,config.k)
+                          if config.policy=='adaptive' else None)
 
 
 def run_training(config, output, datasets=None, download=False):
@@ -177,9 +192,12 @@ def run_training(config, output, datasets=None, download=False):
         partition=config.partition,
         candidate_discovery='all post-training snapshots in memory; no network discovery')))
     benefits=[]
+    controller_records=[]
     additional_validation_seconds=0.0
     started=time.perf_counter()
-    with (output/'evaluations.jsonl').open('w') as evaluations, (output/'selections.jsonl').open('w') as selections, (output/'aggregation.jsonl').open('w') as diagnostics:
+    with (output/'evaluations.jsonl').open('w') as evaluations, (output/'selections.jsonl').open('w') as selections, (output/'aggregation.jsonl').open('w') as diagnostics, (
+        (output/'controller.jsonl').open('w') if config.policy=='adaptive' else nullcontext()
+    ) as controller_log:
         def record(round_index):
             validation_losses=[]
             for i,c in enumerate(clients):
@@ -196,6 +214,7 @@ def run_training(config, output, datasets=None, download=False):
             evaluation_started=time.perf_counter()
             before=[evaluate(c.model,c.validation)[0] for c in clients]
             additional_validation_seconds += time.perf_counter()-evaluation_started
+            adaptive_decisions={}
             grouped = config.policy == 'closest'
             if grouped:
                 prior=[{f'{key}_before_selection': value for key, value in
@@ -207,7 +226,14 @@ def run_training(config, output, datasets=None, download=False):
                             entropy_before_selection=peer_entropy(c.history,config.num_clients-1),
                             repetition_rate_before_selection=repetition_rate(c.history),
                             unique_peers_before_selection=len(set(c.history))) for c in clients]
-                decisions=[select_peer(i,scores[i],config.k,policy=config.policy,rng=streams[i],exploration_probability=config.exploration_probability,exploration_rng=exploration_streams[i]) for i in range(config.num_clients)]
+                decisions=[]
+                for i,c in enumerate(clients):
+                    adaptive=c.controller.begin_round(round_index) if c.controller else None
+                    if adaptive is not None:adaptive_decisions[i]=adaptive
+                    decisions.append(select_peer(i,scores[i],config.k,
+                        policy=adaptive['sampling_policy'] if adaptive is not None else config.policy,
+                        rng=streams[i],exploration_probability=adaptive['effective_exploration_probability'] if adaptive is not None else config.exploration_probability,
+                        exploration_rng=exploration_streams[i]))
                 choices=[((d.selected_peer,),d.selection_branch,d.fallback_reason) for d in decisions]
             for i,(c,(peers,branch,fallback)) in enumerate(zip(clients,choices)):
                 if config.aggregation_rule == 'fixed_self' and len(peers) == 1:
@@ -226,6 +252,8 @@ def run_training(config, output, datasets=None, download=False):
                     c.history.append(peers[0])
                     details=dict(selected_peer=peers[0],entropy=peer_entropy(c.history,config.num_clients-1),
                                  repetition_rate=repetition_rate(c.history),unique_peers=len(set(c.history)))
+                if i in adaptive_decisions:
+                    details.update(controller_selection_fields(adaptive_decisions[i]))
                 selections.write(json.dumps(dict(round=round_index,client=i,policy=config.policy,
                     selection_branch=branch,fallback_reason=fallback,**details))+'\n')
             after=record(round_index)
@@ -240,6 +268,12 @@ def run_training(config, output, datasets=None, download=False):
                                       benefit_scope='joint_aggregation')
                 else:
                     peer_details=dict(selected_peer=peers[0],selected_peer_distance=-scores[i][peers[0]])
+                if i in adaptive_decisions:
+                    peer_details.update(controller_selection_fields(adaptive_decisions[i]))
+                    controller_record=clients[i].controller.observe_round(round_index,peers[0],after[i])
+                    controller_record.update(selection_branch=choices[i][1],fallback_reason=choices[i][2])
+                    controller_records.append(controller_record)
+                    controller_log.write(json.dumps(controller_record)+'\n')
                 diagnostics.write(json.dumps(dict(round=round_index,client=i,**peer_details,
                     policy=config.policy,validation_loss_before_aggregation=before[i],
                     validation_loss_after_aggregation=after[i],aggregation_benefit=benefit,
@@ -255,6 +289,7 @@ def run_training(config, output, datasets=None, download=False):
                  runtime_seconds=time.perf_counter()-started,
                  additional_validation_seconds=additional_validation_seconds,
                  **benefit_summary)
+    if config.policy=='adaptive':summary.update(controller_summary(controller_records))
     if 'partition_info' in partition_data:
         summary['partition_info'] = partition_data['partition_info']
     (output/'summary.json').write_text(json.dumps(summary))
