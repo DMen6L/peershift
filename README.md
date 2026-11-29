@@ -27,13 +27,13 @@ PeerShift introduces two additional components:
 
 The final implementation will evaluate these components within a decentralized training environment.
 
-**Required future execution model: MPI.** The distributed simulator must use `mpi4py`, with one MPI process (rank) per client and actual model-parameter messages between peers. Each rank owns its model, optimizer, data partition, and selection history, and performs receiver-side aggregation locally. The existing single-process simulator remains the correctness reference. Fixed-peer MPI transport and dense discovery with local closest-peer collaboration are implemented as fixtures; IID closest-peer training is integrated through `mpi-train`.
+**Required future execution model: MPI.** The distributed simulator must use `mpi4py`, with one MPI process (rank) per client and actual model-parameter messages between peers. Each rank owns its model, optimizer, data partition, and selection history, and performs receiver-side aggregation locally. The existing single-process simulator remains the correctness reference. Fixed-peer MPI transport and dense discovery with local closest-peer collaboration are implemented as fixtures; IID training with Top-K, random, fixed exploration and closest selection is integrated through `mpi-train`.
 
 ## Technologies
 
 - Python — Core implementation
 - PyTorch — Implemented CPU learning framework
-- MPI / mpi4py — Implemented IID closest-peer training and model transport
+- MPI / mpi4py — Implemented IID training with all four current policies and model transport
 - SONAR — Optional integration, only if compatible with the required MPI execution model
 - Docker Compose — Optional later packaging for MPI clients
 - Linux NetEm — Planned network latency and bandwidth simulation
@@ -69,7 +69,7 @@ See [the SONAR reimplementation guide](docs/SONAR_REIMPLEMENTATION_GUIDE.md) for
 - [ ] Implement adaptive exploration and recovery logic
 - [x] Implement MPI model-transport demo with one process per client and real peer messages
 - [x] Integrate IID closest-peer training with MPI
-- [ ] Extend MPI training to the other baseline policies
+- [x] Extend MPI training to Top-K, random and fixed exploration
 - [ ] Evaluate optional framework integration compatible with MPI
 - [ ] Run multi-client training experiments
 - [ ] Simulate heterogeneous network conditions
@@ -109,7 +109,7 @@ Use `backend/configs/top_k.toml`, `backend/configs/random.toml`, or `backend/con
 
 ## Minimal IID gossip learning
 
-Implemented CPU MNIST MLP training with Top-K, random, fixed-exploration, and SONAR-style closest-peer selection, separate local validation and held-out test data, and receiver-side averaging from immutable post-training snapshots. Existing selection simulation remains available without ML dependencies. Non-IID learning, adaptive control, other MPI policies and network experiments remain future work. IID closest-peer training is available through `mpi-train`.
+Implemented CPU MNIST MLP training with Top-K, random, fixed-exploration, and SONAR-style closest-peer selection, separate local validation and held-out test data, and receiver-side averaging from immutable post-training snapshots. Existing selection simulation remains available without ML dependencies. Non-IID learning, adaptive control and network experiments remain future work. IID training with all four existing policies is available through `mpi-train`.
 
 ```sh
 uv sync --project backend --extra learning --locked
@@ -122,7 +122,7 @@ Use train_random.toml or train_fixed_exploration.toml for the paired baselines. 
 
 Training now writes aggregation.jsonl and summary.txt. Each client is evaluated on the same local validation examples immediately before and after averaging. Benefit is before-loss minus after-loss: positive indicates immediate improvement, negative worsening. Logs include selected-peer L2 distance and collaboration history metrics from preceding rounds. These diagnostics do not influence selection or establish harmful collapse. Summary counts use 1e-8 tolerance for unchanged results; additional validation time is recorded separately. Estimated model bytes and exchange counts retain their previous meaning.
 
-After the documented training command, inspect `cat <output-directory>/summary.txt` and `head -n 3 <output-directory>/aggregation.jsonl`. Non-IID learning, adaptive control, other MPI policies and network experiments remain future work. IID closest-peer training is available through `mpi-train`.
+After the documented training command, inspect `cat <output-directory>/summary.txt` and `head -n 3 <output-directory>/aggregation.jsonl`. Non-IID learning, adaptive control and network experiments remain future work. IID training with all four existing policies is available through `mpi-train`.
 
 ## MPI model transport demo
 
@@ -134,8 +134,8 @@ The independent SONAR migration now includes `closest` selection of multiple act
 
 ## MPI core collaboration
 
-The `mpi-collaborate` command runs independent ranks using multi-peer transfers, dense frozen-model discovery, closest selection and receiver-local aggregation. It reuses discovered snapshots and counts discovery traffic separately from selected model contributions. This is a seeded fixture simulation without training; see [MPI launch instructions](docs/MPI_TRANSPORT.md#multi-peer-core-collaboration) for the four-client example, outputs and limitations. IID closest-peer MPI training is available through `mpi-train`; see the training section of the MPI guide.
+The `mpi-collaborate` command runs independent ranks using multi-peer transfers, dense frozen-model discovery, closest selection and receiver-local aggregation. It reuses discovered snapshots and counts discovery traffic separately from selected model contributions. This is a seeded fixture simulation without training; see [MPI launch instructions](docs/MPI_TRANSPORT.md#multi-peer-core-collaboration) for the four-client example, outputs and limitations. IID training with all four existing policies is available through `mpi-train`; see the training section of the MPI guide.
 
 ## IID MPI training
 
-The `mpi-train` command connects actual MNIST local training to MPI discovery and receiver-local merging, with one client per process and identical initial weights. The first profile uses closest-peer selection and supports either distance metric/aggregation rule. See [MPI training instructions](docs/MPI_TRANSPORT.md#iid-training-across-mpi-ranks) and `backend/configs/train_mpi_closest.toml` for the small three-client run. Non-IID data, other MPI policies and adaptive exploration remain future increments.
+The `mpi-train` command connects actual MNIST local training to MPI discovery and receiver-local merging, with one client per process and identical initial weights. Profiles are available for closest, Top-K, random and fixed exploration, with both distance metrics and aggregation rules supported. See [MPI training instructions](docs/MPI_TRANSPORT.md#iid-training-across-mpi-ranks) and `backend/configs/train_mpi_closest.toml` for the small three-client run. Non-IID data and adaptive exploration remain future increments.

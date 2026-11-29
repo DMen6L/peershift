@@ -46,7 +46,7 @@ The demo exits nonzero for setup errors (including mismatched process counts and
 
 A receiver gets one model per round; a sender may serve zero or multiple receivers. Sent and received totals describe the same transfers and must not be added as though they were separate exchanges. Model bytes are exact application-buffer sizes. Metadata/log byte fields measure logical encoded JSON records, excluding Python pickling and MPI framing; collective algorithms may transmit them more than once. Timing-dependent log record sizes and timing fields are excluded from deterministic log comparisons. Setup broadcasts, final synchronization and MPI internal overhead are not included in these byte totals. Wire bytes are unmeasured.
 
-No similarity discovery is performed: fixed peer choices are fixture inputs. A future Top-K MPI runner must design and account for discovery separately. Copying all models to all ranks is not a free sparse exchange.
+The fixed-peer demo performs no similarity discovery: its peer choices are fixture inputs. The `mpi-train` runner below implements and separately accounts for dense frozen-snapshot discovery. Copying all models to all ranks is not a free sparse exchange.
 
 ## Verification
 
@@ -97,7 +97,7 @@ Separate-process reproducibility compares model tensors and deterministic record
 
 ## IID training across MPI ranks
 
-`mpi-train` connects local MNIST learning to the same real model transport. Each rank owns one MLP, SGD optimizer, IID training/validation indices, persistent minibatch iterator and collaboration history. Initial weights are identical across clients. The first training increment supports `policy="closest"` only, with both existing distance metrics and both aggregation rules. Other policies remain available in the serial `train` command.
+`mpi-train` connects local MNIST learning to the same real model transport. Each rank owns one MLP, SGD optimizer, IID training/validation indices, persistent minibatch iterator and collaboration history. Initial weights are identical across clients. Training supports `policy="closest"`, `"top_k"`, `"random"` and `"fixed_exploration"`, with both existing distance metrics and both aggregation rules. Each rank uses the existing selection functions with the same persistent per-client selection and exploration random streams as serial training.
 
 From the repository root, after installing the learning and MPI extras:
 
@@ -124,7 +124,7 @@ Local validation is evaluated immediately before and after merging. Held-out tes
 ### Training outputs and costs
 
 - `config.toml`, `partitions.json` and `manifest.json`: resolved settings, exact disjoint train/validation indices, held-out test indices, initial-model fingerprint, code/runtime versions and discovery semantics.
-- `selections.jsonl`, `evaluations.jsonl` and `aggregation.jsonl`: serial-compatible closest-policy records, ordered by round then client. Root gathers diagnostics only; all scoring, evaluation and aggregation happen at the owning rank.
+- `selections.jsonl`, `evaluations.jsonl` and `aggregation.jsonl`: serial-compatible policy records, ordered by round then client. Root gathers diagnostics only; all scoring, evaluation and aggregation happen at the owning rank.
 - `exchanges.jsonl`: real discovery message/byte counts, selected snapshot hashes, pre-/post-training and merged hashes, timings and source-preservation checks. `snapshot_sha256` is the frozen post-training source. `pre_training_sha256` is the model immediately before local steps.
 - `rank-<id>/final_model.pt`: each rank writes its own final model, loadable with `torch.load(path, weights_only=True)`.
 - `summary.json` and `summary.txt`: learning diagnostics, local-step/event counts, actual discovery payload totals, selected contributions, and zero selected-payload retransmissions.
@@ -133,7 +133,7 @@ The default profile has **nine aggregation events, eighteen total local steps, e
 
 `runtime_seconds` covers MPI setup (including loading/downloading), training, communication, evaluations and checkpoint completion before root writes the summary. Per-rank phase and complete algorithm-round durations are recorded separately, as defined below. Summary `additional_validation_seconds` sums rank times; it is not parallel wall time. The serial runner's existing runtime boundary differs, so do not interpret their raw runtime fields as a controlled performance comparison.
 
-The strict suite includes real MPI training with offline deterministic datasets, serial-reference comparison of choices/diagnostics/final tensors, epoch-boundary continuation, separate-launch reproducibility, root-only download calls and bounded setup/local-training failure cases. Small cached-MNIST runs are execution checks, not evidence of policy superiority. Multi-host runs, non-IID partitions, other MPI policies, adaptive control and network experiments remain pending.
+The strict suite includes real MPI training with offline deterministic datasets, serial-reference comparison of choices/diagnostics/final tensors, epoch-boundary continuation, separate-launch reproducibility, root-only download calls and bounded setup/local-training failure cases. Small cached-MNIST runs are execution checks, not evidence of policy superiority. Multi-host runs, non-IID partitions, adaptive control and network experiments remain pending.
 
 
 ### Timing boundaries and code provenance
@@ -147,3 +147,30 @@ Transport adds `metadata_collective_seconds` and `model_payload_seconds`, alongs
 Every exchange record has `max_round_seconds`, the maximum rank-local elapsed duration for that round. Summary `round_timings` contains these maxima and `total_max_round_seconds` sums them. This is a sum of slowest-rank algorithm durations, not summed CPU time or a replacement for whole-job runtime. The extra `training_alignment_calls`, `round_completion_calls` and `round_timing_collective_calls` counters count rank participations in the two new barriers and timing gather. Timing-gather object serialization bytes are unmeasured; existing logging byte fields still describe only the main encoded round records. Payload transfer counts and selected-model contributions are unchanged. Timing and timing-dependent record sizes are excluded from reproducibility comparisons.
 
 The MPI training manifest captures provenance before writing result artifacts: `code_revision` identifies the source repository's HEAD, `code_worktree_dirty` is true for tracked/staged changes or nonignored untracked files anywhere in that repository, and `code_source_sha256` fingerprints relative paths and bytes of all Python files under the executing package. Git queries are anchored to that package, independent of launch directory. If Git is unavailable, the revision is `"unavailable"` and dirty status is null, never falsely clean. Source hash is independently available when the files can be read (otherwise null). Dirty state may reflect documentation/test changes as well as source changes. The hash identifies package Python sources, not dependencies, datasets or a recoverable copy of uncommitted edits; retain/commit the actual code when saving research results.
+
+
+### Baseline selection policies in MPI training
+
+The three additional small profiles are `backend/configs/train_mpi_top_k.toml`, `backend/configs/train_mpi_random.toml` and `backend/configs/train_mpi_fixed_exploration.toml`. They match the existing MPI closest profile's seed, three clients, local work, model, IID partitions, one collaborator, summed tensor-L2 metric and uniform self/peer weights. Only the policy and its applicable settings differ. For example, using the same installation as above:
+
+```sh
+policy_output=$(mktemp -d /tmp/peershift-mpi-top-k.XXXXXX)
+mpiexec -n 3 backend/.venv/bin/python -m peershift mpi-train \
+  --config backend/configs/train_mpi_top_k.toml --output "$policy_output"
+cat "$policy_output/summary.txt"
+```
+
+Use a fresh output directory for each run; add `--download` only if MNIST is not cached. Each profile also works with serial `train`. These are execution examples, not a completed multi-seed policy evaluation.
+
+- `top_k` chooses one peer uniformly from its K most similar eligible peers. K is a candidate-pool size; it never increases the collaborator count. The example K=1 matches closest-one selection, while larger K permits sampling among several candidates.
+- `random` chooses any eligible peer uniformly. K remains subject to the shared configuration validation but does not determine its choice.
+- `fixed_exploration` chooses outside the Top-K pool with `exploration_probability`, otherwise from inside it. If K contains every eligible peer, exploration falls back to Top-K with `fallback_reason="no_outside_candidates"`. The example has K=1 and probability 0.1, so an outside candidate exists.
+- `closest` retains deterministic nearest-m selection and remains the only policy supporting `num_collaborators > 1`. Configurations requesting multiple collaborators for the scalar-peer policies fail before training.
+
+Selection randomness is rank-local: `Random(f'{seed}:client:{rank}')` selects peers and `Random(f'{seed}:exploration:{rank}')` makes exploration decisions. Both streams persist across rounds and are independent of minibatch shuffles. Histories, branch labels and fallback reasons match the serial runner. No test loss or validation loss enters these policy choices.
+
+For Top-K/random/fixed exploration, `selections.jsonl` retains scalar `selected_peer`, `entropy`, `repetition_rate` and `unique_peers`; diagnostics retain scalar distance and preceding-history fields. Closest records retain their existing peer-list schema. The uniform transport record in `exchanges.jsonl` always uses `selected_peers` as a list and now identifies policy, selection branch, fallback and actual aggregation coefficients. Scalar policies have one entry in this transport list, not multiple collaborations.
+
+All four policies acquire every other rank's frozen snapshot each round, including random selection, to keep information availability and discovery budgets consistent in this reference implementation. Random selection does not inherently require this discovery; selected-only random transport is a future optimization with different traffic semantics. Count N(N−1) actual discovery transfers per round and Nm selected contributions, with zero retransmission. Match collaborator count, metric, weights, partitions, initial models and training budgets when comparing policies; do not infer learning superiority from greater diversity or small smoke runs. The historical history-exclusion helper is still a separate primitive, not an adaptive training policy.
+
+Verification compares complete serial/MPI tensors, selections, evaluations, aggregation diagnostics, and final peer-selection/exploration RNG states. It covers both metrics/rules, probabilities 0/0.5/1, pool-exhaustion fallback, bounded histories and shuffled epoch continuation. Separate-launch CLI checks include every policy.
