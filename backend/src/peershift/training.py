@@ -15,6 +15,7 @@ from .learning import (make_model, snapshot, aggregate, aggregate_peers, aggrega
                        similarities, local_train, evaluate)
 from .selection import select_peer, closest_select
 from .detector import peer_entropy, repetition_rate, collaboration_metrics
+from .partitioning import label_skew_partitions, training_labels
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,7 @@ class TrainingConfig:
     dataset: str = 'mnist'
     model: str = 'mlp'
     partition: str = 'iid'
+    labels_per_client: int = 2
     device: str = 'cpu'
     data_dir: str = 'backend/data'
 
@@ -68,7 +70,11 @@ class TrainingConfig:
         probability = self.exploration_probability
         if type(probability) not in (int, float) or not math.isfinite(probability) or not 0 <= probability <= 1:
             raise ValueError('Exploration probability must be between zero and one')
-        if self.policy not in ('top_k','random','fixed_exploration','closest') or (self.dataset,self.model,self.partition,self.device) != ('mnist','mlp','iid','cpu'):
+        if type(self.labels_per_client) is not int or not 1 <= self.labels_per_client <= 10:
+            raise ValueError('labels_per_client must be an integer in 1..10')
+        if self.partition == 'label_skew' and min(self.train_per_client, self.validation_per_client) < self.labels_per_client:
+            raise ValueError('Both train and validation budgets must be at least labels_per_client')
+        if self.policy not in ('top_k','random','fixed_exploration','closest') or self.partition not in ('iid','label_skew') or (self.dataset,self.model,self.device) != ('mnist','mlp','cpu'):
             raise ValueError('Unsupported training configuration')
 
     @classmethod
@@ -109,11 +115,16 @@ def load_datasets(config, download=False):
             MNIST(config.data_dir, train=False, transform=ToTensor(), download=download))
 
 
-def training_partitions(config, train_size, test_size):
-    """Identical IID index assignment for serial and MPI execution."""
+def training_partitions(config, train_size, test_size, labels=None):
+    """Shared seeded assignment; IID path remains label-free and unchanged."""
     required = config.num_clients*(config.train_per_client+config.validation_per_client)
     if train_size < required or test_size < config.test_samples:
         raise ValueError('Insufficient dataset samples')
+    if config.partition == 'label_skew':
+        clients, info = label_skew_partitions(config, labels, train_size)
+        test_indices = list(range(test_size))
+        random.Random(f'{config.seed}:test').shuffle(test_indices)
+        return dict(clients=clients, test=test_indices[:config.test_samples], partition_info=info)
     indices = list(range(train_size))
     random.Random(f'{config.seed}:partition').shuffle(indices)
     test_indices = list(range(test_size))
@@ -145,7 +156,8 @@ def run_training(config, output, datasets=None, download=False):
     if datasets is None:
         datasets = load_datasets(config, download)
     train, test = datasets
-    partition_data = training_partitions(config, len(train), len(test))
+    partition_data = training_partitions(config, len(train), len(test),
+                                         training_labels(train) if config.partition == 'label_skew' else None)
     torch.set_num_threads(1)
     torch.use_deterministic_algorithms(True)
     torch.manual_seed(config.seed)
@@ -159,11 +171,12 @@ def run_training(config, output, datasets=None, download=False):
     exploration_streams=[random.Random(f'{config.seed}:exploration:{i}') for i in range(config.num_clients)]
     output.mkdir(parents=True,exist_ok=True)
     (output/'config.toml').write_text(''.join(f'{k} = {json.dumps(v)}\n' for k,v in asdict(config).items()))
-    (output/'partitions.json').write_text(json.dumps(dict(clients=partitions,test=test_indices[:config.test_samples])))
+    (output/'partitions.json').write_text(json.dumps(partition_data))
     fingerprint=hashlib.sha256(b''.join(v.numpy().tobytes() for v in initial.values())).hexdigest()
     (output/'manifest.json').write_text(json.dumps(dict(python=platform.python_version(),torch=torch.__version__,torchvision=version("torchvision"),initial_model=fingerprint,
         similarity_metric=config.similarity_metric, aggregation_rule=config.aggregation_rule,
         num_collaborators=config.num_collaborators,
+        partition=config.partition,
         candidate_discovery='all post-training snapshots in memory; no network discovery')))
     benefits=[]
     additional_validation_seconds=0.0
@@ -237,18 +250,23 @@ def run_training(config, output, datasets=None, download=False):
     exchanges=aggregation_events*config.num_collaborators
     benefit_summary = _benefit_summary(benefits)
     counts = {name: benefit_summary[name] for name in ('improved', 'worsened', 'unchanged')}
-    summary=dict(local_steps=aggregation_events*config.local_steps,logical_model_exchanges=exchanges,
+    summary=dict(partition=config.partition,local_steps=aggregation_events*config.local_steps,logical_model_exchanges=exchanges,
                  aggregation_events=aggregation_events,collaborators_per_event=config.num_collaborators,
                  similarity_metric=config.similarity_metric,aggregation_rule=config.aggregation_rule,
                  estimated_parameter_payload_bytes=exchanges*sum(v.numel()*v.element_size() for v in initial.values()),
                  runtime_seconds=time.perf_counter()-started,
                  additional_validation_seconds=additional_validation_seconds,
                  **benefit_summary)
+    if 'partition_info' in partition_data:
+        summary['partition_info'] = partition_data['partition_info']
     (output/'summary.json').write_text(json.dumps(summary))
     lines=[f'Policy: {config.policy}; clients: {config.num_clients}; rounds: {config.rounds}; exchanges: {exchanges}',
            f'Aggregation events: {aggregation_events}; collaborators per event: {config.num_collaborators}',
            f'Metric: {config.similarity_metric}; averaging rule: {config.aggregation_rule}',
            f'Mean immediate validation benefit: {summary["mean_aggregation_benefit"]:.8f}']
+    if 'partition_info' in partition_data:
+        info = partition_data['partition_info']
+        lines.append(f'Data partition: label_skew; covered classes: {info["covered_classes"]}; missing classes: {info["missing_classes"]}')
     lines.extend(f'{name.capitalize()}: {count} ({100*count/aggregation_events:.1f}%)' for name,count in counts.items())
     lines.extend([f'Runtime: {summary["runtime_seconds"]:.4f} seconds',
                   f'Additional pre-aggregation validation time: {additional_validation_seconds:.4f} seconds',

@@ -153,7 +153,7 @@ Keep optimizer state local. With current momentum-free SGD there are no momentum
 
 ## 7. MPI communication and discovery
 
-Use MPI through `mpi4py`, one rank per client, with a private communicator for protocol messages. Our transport supports multiple requested peers per rank through `exchange_many`, with the one-peer `exchange` compatibility wrapper. The `mpi-collaborate` fixture implements dense full-snapshot discovery, local closest-peer selection and merging; the separate `mpi-train` command integrates IID training for closest, Top-K, random and fixed exploration with serial-reference parity. Non-IID learning and adaptive control remain pending.
+Use MPI through `mpi4py`, one rank per client, with a private communicator for protocol messages. Our transport supports multiple requested peers per rank through `exchange_many`, with the one-peer `exchange` compatibility wrapper. The `mpi-collaborate` fixture implements dense full-snapshot discovery, local closest-peer selection and merging; the separate `mpi-train` command integrates IID training for closest, Top-K, random and fixed exploration with serial-reference parity. Controlled label-skew learning is supported through the shared data allocator; adaptive control remains pending.
 
 For a synchronous multi-peer design:
 
@@ -247,7 +247,7 @@ This sequence rebuilds the relevant concepts using our own implementation. It do
 | --- | --- | --- |
 | `learning.py` | MLP, local SGD, snapshots, flattened and summed tensor-L2 scores, fixed-self and uniform multi-peer averaging | Additional model/buffer types or metrics only when required |
 | `selection.py` | Legacy pool/random/exploration primitives plus deterministic closest-m selection | Generalized sampling for non-closest multi-peer policies if required |
-| `training.py` | IID training with three legacy policies and the closest multi-peer baseline, distinct pool/collaborator settings, joint benefit diagnostics | Reusable per-client runtime, MPI runner, non-IID partitions |
+| `training.py` / `partitioning.py` | Shared IID/label-skew preparation and learning for all four policies, serial/MPI parity, distinct pool/collaborator settings | Additional non-IID allocation methods and adaptive control |
 | `model_buffer.py` | Owned CPU float32 serialization and schema hashing | Additional tensor/buffer types only when a selected model requires them |
 | `mpi_transport.py` | One selected snapshot per rank, real sends, collective validation and round completion | Learning integration; multiple selected peers if required by a baseline |
 | `mpi_demo.py` | Deterministic exchange/averaging fixtures with known peer patterns | Remains a transport correctness fixture, not a training benchmark |
