@@ -1,4 +1,4 @@
-"""IID MNIST training with one client per MPI rank and dense discovery."""
+"""MNIST training with one client per MPI rank and dense discovery."""
 from contextlib import ExitStack
 from dataclasses import asdict
 import hashlib
@@ -18,6 +18,7 @@ from .learning import (make_model, snapshot, local_train, evaluate, similarities
                        aggregate_peers, aggregation_weights)
 from .model_buffer import pack_state
 from .provenance import code_provenance
+from .partitioning import training_labels, validate_client_labels
 from .mpi_transport import MPITransport
 from .selection import closest_select, select_peer
 from .training import (TrainingConfig, load_datasets, training_partitions,
@@ -47,7 +48,8 @@ def run_mpi_training(config_path, output, datasets=None, download=False):
                 # Serialize dataset downloads, and announce root failures to all ranks.
                 if datasets is None:
                     datasets = load_datasets(config, download=download)
-                partitions = training_partitions(config, len(datasets[0]), len(datasets[1]))
+                partitions = training_partitions(config, len(datasets[0]), len(datasets[1]),
+                    training_labels(datasets[0]) if config.partition == 'label_skew' else None)
                 setup = dict(config=asdict(config), output=str(output), partitions=partitions,
                              dataset_sizes=[len(data) for data in datasets], error=None)
             except Exception as error:
@@ -62,6 +64,8 @@ def run_mpi_training(config_path, output, datasets=None, download=False):
                 datasets = load_datasets(config, download=False)
             if [len(data) for data in datasets] != setup['dataset_sizes']:
                 raise ValueError('Dataset sizes differ across MPI ranks')
+            if config.partition == 'label_skew':
+                validate_client_labels(setup['partitions']['clients'][rank], training_labels(datasets[0]))
         except Exception as error:
             local_error = f'rank {rank}: {error}'
         failures = [error for error in world.allgather(local_error) if error]
@@ -94,12 +98,12 @@ def run_mpi_training(config_path, output, datasets=None, download=False):
                 torchvision=version('torchvision'), numpy=np.__version__, mpi4py=version('mpi4py'),
                 mpi_library=MPI.Get_library_version(), initial_model=fingerprint,
                 similarity_metric=config.similarity_metric, aggregation_rule=config.aggregation_rule,
-                num_collaborators=config.num_collaborators, policy=config.policy,
+                num_collaborators=config.num_collaborators, policy=config.policy, partition=config.partition,
                 candidate_discovery='dense frozen post-training snapshots; received selected snapshots reused',
                 initialization='identical seeded weights; persistent seed+client+1 minibatch generators',
                 selection_randomness='persistent independent Random streams seeded seed:client:rank and seed:exploration:rank',
                 dataset=config.dataset, dataset_class=f'{type(train).__module__}.{type(train).__name__}',
-                execution='CPU IID deterministic MLP; one client per rank; single-host shared output',
+                execution=f'CPU {config.partition} deterministic MLP; one client per rank; single-host shared output',
                 communication_accounting='exact discovery snapshot payload; logical JSON metadata/log sizes; setup collectives excluded; wire bytes unmeasured')))
         # Logs only are gathered. Each rank evaluates its own model, selects its
         # own peers and merges locally; no model averaging takes place at root.
@@ -265,7 +269,7 @@ def run_mpi_training(config_path, output, datasets=None, download=False):
                           'synchronization_calls', 'logging_collective_calls',
                           'training_alignment_calls', 'round_completion_calls', 'round_timing_collective_calls')
             totals = {key: sum(row[key] for row in exchanges) for key in count_keys}
-            summary = dict(training=True, policy=config.policy, num_clients=size, rounds=config.rounds,
+            summary = dict(training=True, policy=config.policy, partition=config.partition, num_clients=size, rounds=config.rounds,
                            aggregation_events=size*config.rounds,
                            local_steps=size*config.rounds*config.local_steps,
                            collaborators_per_event=config.num_collaborators,
@@ -278,9 +282,16 @@ def run_mpi_training(config_path, output, datasets=None, download=False):
                            final_mean_test_accuracy=sum(row['test_accuracy'] for row in final_evaluations)/size,
                            final_mean_test_loss=sum(row['test_loss'] for row in final_evaluations)/size,
                            **totals, **_benefit_summary(benefits))
+            if 'partition_info' in partitions:
+                summary['partition_info'] = partitions['partition_info']
+            partition_line = f'Data partition: {config.partition}'
+            if 'partition_info' in partitions:
+                info = partitions['partition_info']
+                partition_line += f'; covered classes: {info["covered_classes"]}; missing classes: {info["missing_classes"]}'
             (output/'summary.json').write_text(json.dumps(summary))
             (output/'summary.txt').write_text(
-                f'MPI IID training: {size} clients, {config.rounds} rounds, {summary["local_steps"]} total local steps\n'
+                f'MPI training ({config.partition}): {size} clients, {config.rounds} rounds, {summary["local_steps"]} total local steps\n'
+                f'{partition_line}\n'
                 f'Policy: {config.policy}; metric: {config.similarity_metric}; aggregation: {config.aggregation_rule}\n'
                 f'Final mean held-out test accuracy: {summary["final_mean_test_accuracy"]:.4f}\n'
                 f'Sum of slowest-rank round durations: {summary["total_max_round_seconds"]:.4f} seconds\n'
@@ -289,7 +300,7 @@ def run_mpi_training(config_path, output, datasets=None, download=False):
                 f'Mean immediate validation benefit: {summary["mean_aggregation_benefit"]:.8f}\n'
                 'Benefit describes a joint merge, not long-term improvement or proof of collapse.\n'
                 'Dense discovery traffic is included; wire bytes and multi-host performance are unmeasured.\n')
-            print(f'MPI IID training complete. Results: {output}', flush=True)
+            print(f'MPI training complete. Results: {output}', flush=True)
         world.Barrier()
     except Exception as error:
         print(f'Rank {rank}: {error}', file=sys.stderr, flush=True)

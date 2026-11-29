@@ -19,7 +19,7 @@ def main():
     collaborate = commands.add_parser("mpi-collaborate", help="Discover, select and merge peer models across MPI ranks; no training")
     collaborate.add_argument("--config", required=True)
     collaborate.add_argument("--output", required=True)
-    mpi_train = commands.add_parser("mpi-train", help="Train IID MNIST clients across MPI ranks using configured peer selection")
+    mpi_train = commands.add_parser("mpi-train", help="Train MNIST clients across MPI ranks using configured peer selection")
     mpi_train.add_argument("--config", required=True)
     mpi_train.add_argument("--output", required=True)
     mpi_train.add_argument("--download", action="store_true")
