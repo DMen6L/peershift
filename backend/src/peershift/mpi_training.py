@@ -6,19 +6,20 @@ from importlib.metadata import version
 import json
 from pathlib import Path
 import platform
+import random
 import sys
 
 import numpy as np
 import torch
 from torch.utils.data import DataLoader, Subset
 
-from .detector import collaboration_metrics
+from .detector import collaboration_metrics, peer_entropy, repetition_rate
 from .learning import (make_model, snapshot, local_train, evaluate, similarities,
                        aggregate_peers, aggregation_weights)
 from .model_buffer import pack_state
 from .provenance import code_provenance
 from .mpi_transport import MPITransport
-from .selection import closest_select
+from .selection import closest_select, select_peer
 from .training import (TrainingConfig, load_datasets, training_partitions,
                        make_client, _benefit_summary)
 
@@ -38,8 +39,6 @@ def run_mpi_training(config_path, output, datasets=None, download=False):
         if rank == 0:
             try:
                 config = TrainingConfig.load(config_path)
-                if config.policy != 'closest':
-                    raise ValueError('MPI training currently supports only closest selection')
                 if config.num_clients != size:
                     raise ValueError('MPI rank count must equal num_clients')
                 output = Path(output).resolve()
@@ -78,6 +77,9 @@ def run_mpi_training(config_path, output, datasets=None, download=False):
         if len(set(world.allgather(fingerprint))) != 1:
             raise ValueError('Initial model weights differ across ranks')
         client = make_client(config, train, partitions['clients'][rank], initial, rank)
+        selection_rng = random.Random(f'{config.seed}:client:{rank}')
+        exploration_rng = random.Random(f'{config.seed}:exploration:{rank}')
+        grouped = config.policy == 'closest'
         test_loader = DataLoader(Subset(test, partitions['test']), batch_size=config.batch_size)
         peers = [peer for peer in range(size) if peer != rank]
         transport = MPITransport(world)
@@ -92,9 +94,10 @@ def run_mpi_training(config_path, output, datasets=None, download=False):
                 torchvision=version('torchvision'), numpy=np.__version__, mpi4py=version('mpi4py'),
                 mpi_library=MPI.Get_library_version(), initial_model=fingerprint,
                 similarity_metric=config.similarity_metric, aggregation_rule=config.aggregation_rule,
-                num_collaborators=config.num_collaborators,
+                num_collaborators=config.num_collaborators, policy=config.policy,
                 candidate_discovery='dense frozen post-training snapshots; received selected snapshots reused',
                 initialization='identical seeded weights; persistent seed+client+1 minibatch generators',
+                selection_randomness='persistent independent Random streams seeded seed:client:rank and seed:exploration:rank',
                 dataset=config.dataset, dataset_class=f'{type(train).__module__}.{type(train).__name__}',
                 execution='CPU IID deterministic MLP; one client per rank; single-host shared output',
                 communication_accounting='exact discovery snapshot payload; logical JSON metadata/log sizes; setup collectives excluded; wire bytes unmeasured')))
@@ -139,28 +142,49 @@ def run_mpi_training(config_path, output, datasets=None, download=False):
                 # for both distance formulas to reproduce the reference exactly.
                 states = [{name: states[peer][name] for name in own} for peer in range(size)]
                 scores = similarities(states, config.similarity_metric)[rank]
-                selected = closest_select(rank, scores, config.num_collaborators)
-                prior = {key+'_before_selection': value for key, value in
-                         collaboration_metrics(client.history, size-1).items()}
+                if grouped:
+                    selected = closest_select(rank, scores, config.num_collaborators)
+                    branch, fallback = 'closest', None
+                    prior = {key+'_before_selection': value for key, value in
+                             collaboration_metrics(client.history, size-1).items()}
+                else:
+                    decision = select_peer(rank, scores, config.k, policy=config.policy,
+                                           exploration_probability=config.exploration_probability,
+                                           rng=selection_rng, exploration_rng=exploration_rng)
+                    selected = (decision.selected_peer,)
+                    branch, fallback = decision.selection_branch, decision.fallback_reason
+                    prior = dict(history_length_before_selection=len(client.history),
+                                 entropy_before_selection=peer_entropy(client.history, size-1),
+                                 repetition_rate_before_selection=repetition_rate(client.history),
+                                 unique_peers_before_selection=len(set(client.history)))
                 aggregate_peers(client.model, own, [states[peer] for peer in selected],
                                 rule=config.aggregation_rule, own_weight=config.own_weight)
-                client.history.append(tuple(sorted(selected)))
                 self_weight, peer_weights = aggregation_weights(len(selected), config.aggregation_rule, config.own_weight)
-                peer_details = dict(selected_peers=list(selected),
-                                    selected_peer_distances=[-scores[peer] for peer in selected],
-                                    similarity_metric=config.similarity_metric,
-                                    aggregation_rule=config.aggregation_rule, self_weight=self_weight,
-                                    selected_peer_weights=list(peer_weights))
+                if grouped:
+                    client.history.append(tuple(sorted(selected)))
+                    peer_details = dict(selected_peers=list(selected),
+                                        selected_peer_distances=[-scores[peer] for peer in selected],
+                                        similarity_metric=config.similarity_metric,
+                                        aggregation_rule=config.aggregation_rule, self_weight=self_weight,
+                                        selected_peer_weights=list(peer_weights))
+                    selection_details = dict(**peer_details, **collaboration_metrics(client.history, size-1))
+                    diagnostic_details = dict(**peer_details, benefit_scope='joint_aggregation')
+                else:
+                    client.history.append(selected[0])
+                    selection_details = dict(selected_peer=selected[0],
+                                             entropy=peer_entropy(client.history, size-1),
+                                             repetition_rate=repetition_rate(client.history),
+                                             unique_peers=len(set(client.history)))
+                    diagnostic_details = dict(selected_peer=selected[0], selected_peer_distance=-scores[selected[0]])
                 selection = dict(round=round_index, client=rank, policy=config.policy,
-                                 selection_branch='closest', fallback_reason=None, **peer_details,
-                                 **collaboration_metrics(client.history, size-1))
+                                 selection_branch=branch, fallback_reason=fallback, **selection_details)
                 selection_aggregation_seconds = MPI.Wtime()-collaboration_started
                 evaluation_started = MPI.Wtime()
                 after = evaluation(round_index)
                 post_aggregation_evaluation_seconds = MPI.Wtime()-evaluation_started
                 benefit = before-after['validation_loss']
-                diagnostic = dict(round=round_index, client=rank, **peer_details,
-                                  benefit_scope='joint_aggregation', policy=config.policy,
+                diagnostic = dict(round=round_index, client=rank, **diagnostic_details,
+                                  policy=config.policy,
                                   validation_loss_before_aggregation=before,
                                   validation_loss_after_aggregation=after['validation_loss'],
                                   aggregation_benefit=benefit, **prior)
@@ -170,7 +194,11 @@ def run_mpi_training(config_path, output, datasets=None, download=False):
                 metrics['discovery_peers'] = metrics.pop('selected_peers')
                 for key in ('sent_model_messages', 'received_model_messages', 'sent_model_bytes', 'received_model_bytes'):
                     metrics['discovery_'+key] = metrics.pop(key)
-                metrics.update(client=rank, selected_peers=list(selected),
+                metrics.update(client=rank, policy=config.policy,
+                               selection_branch=branch, fallback_reason=fallback,
+                               similarity_metric=config.similarity_metric, aggregation_rule=config.aggregation_rule,
+                               self_weight=self_weight, selected_peer_weights=list(peer_weights),
+                               selected_peers=list(selected),
                                discovery_sha256s=[acquired_hashes[peer] for peer in peers],
                                selected_snapshot_sha256s=[acquired_hashes[peer] for peer in selected],
                                selected_snapshot_reuse=True, selected_model_contributions=len(selected),
@@ -253,6 +281,7 @@ def run_mpi_training(config_path, output, datasets=None, download=False):
             (output/'summary.json').write_text(json.dumps(summary))
             (output/'summary.txt').write_text(
                 f'MPI IID training: {size} clients, {config.rounds} rounds, {summary["local_steps"]} total local steps\n'
+                f'Policy: {config.policy}; metric: {config.similarity_metric}; aggregation: {config.aggregation_rule}\n'
                 f'Final mean held-out test accuracy: {summary["final_mean_test_accuracy"]:.4f}\n'
                 f'Sum of slowest-rank round durations: {summary["total_max_round_seconds"]:.4f} seconds\n'
                 f'Discovery transfers: {totals["discovery_sent_model_messages"]}; sent payload: {totals["discovery_sent_model_bytes"]} bytes\n'

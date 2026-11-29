@@ -121,10 +121,11 @@ training.run_mpi_training(sys.argv[1],sys.argv[2],datasets=datasets)
     assert len({row['test_loss'] for row in initial})==1
 
 
-def test_mpi_training_cli_reproducible_and_root_only_download(tmp_path):
+@pytest.mark.parametrize('policy',['closest','top_k','random','fixed_exploration'])
+def test_mpi_training_cli_reproducible_and_root_only_download(tmp_path,policy):
     import torch
     config=tmp_path/'config.toml'
-    config.write_text('num_clients=3\npolicy="closest"\nrounds=2\nlocal_steps=2\nbatch_size=2\ntrain_per_client=5\nvalidation_per_client=3\ntest_samples=7\nhidden_size=4\n')
+    config.write_text(f'num_clients=3\npolicy="{policy}"\nk=1\nexploration_probability=0.5\nrounds=2\nlocal_steps=2\nbatch_size=2\ntrain_per_client=5\nvalidation_per_client=3\ntest_samples=7\nhidden_size=4\n')
     cli=FIXTURE+'''
 import sys,json
 from pathlib import Path
@@ -163,7 +164,7 @@ Path(sys.argv[sys.argv.index('--output')+1],f'downloads-{MPI.COMM_WORLD.rank}.js
 @pytest.mark.parametrize('fault', ['rank_count','policy','dataset','training'])
 def test_mpi_training_failures_terminate_without_hang(tmp_path,fault):
     config=tmp_path/'config.toml'
-    config.write_text('num_clients=3\nrounds=1\nlocal_steps=1\ntrain_per_client=5\nvalidation_per_client=3\ntest_samples=7\nhidden_size=4\n'+ ('policy="random"\n' if fault=='policy' else 'policy="closest"\n'))
+    config.write_text('num_clients=3\nrounds=1\nlocal_steps=1\ntrain_per_client=5\nvalidation_per_client=3\ntest_samples=7\nhidden_size=4\n'+ ('policy="unsupported"\n' if fault=='policy' else 'policy="closest"\n'))
     script=FIXTURE+'''
 import sys
 from mpi4py import MPI
@@ -178,7 +179,7 @@ training.run_mpi_training(sys.argv[1],sys.argv[2],datasets=datasets)
 '''
     result=launch(script,config,tmp_path/'out',fault,ranks=2 if fault=='rank_count' else 3,timeout=30)
     assert result.returncode!=0
-    expected={'rank_count':'rank count','policy':'only closest','dataset':'Dataset sizes differ','training':'injected local training failure'}[fault]
+    expected={'rank_count':'rank count','policy':'Unsupported training configuration','dataset':'Dataset sizes differ','training':'injected local training failure'}[fault]
     assert expected in result.stderr
 
 
