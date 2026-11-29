@@ -101,28 +101,19 @@ PeerShift is currently under active development. Initial implementations are pro
 
 Run instructions are in [backend/README.md](backend/README.md). Selection simulation and minimal IID gossip learning are implemented; later milestones remain future work.
 
-### Selection baseline configurations
+## Running PeerShift
 
-Use `backend/configs/top_k.toml`, `backend/configs/random.toml`, or `backend/configs/fixed_exploration.toml` with the existing simulate command, each into a separate empty output directory. All three use matching seeds and selection budgets.
+[Backend setup and commands](backend/README.md) cover the dependency-free selector simulator and serial MNIST training. Learning supports all four current policies with IID or controlled label-skew data.
 
-`policy` defaults to `top_k`; `exploration_probability` defaults to 0.1 and applies only to `fixed_exploration`. Random selection samples any eligible peer. Fixed exploration samples outside Top-K with that probability, otherwise inside Top-K. If no outside candidates exist it falls back to Top-K. Logs include `policy`, `selection_branch`, and nullable `fallback_reason`. Diversity differences do not establish learning benefits; IID training supports all three policies, while adaptive control remains future work.
+| Command | Purpose | Instructions |
+| --- | --- | --- |
+| `simulate` | Seeded artificial-score selection without model training | [Selection simulator](backend/README.md) |
+| `train` | Single-process learning and correctness reference | [Serial training](backend/README.md#minimal-iid-gossip-learning) |
+| `mpi-demo` | Known-model transport fixtures | [MPI transport](docs/MPI_TRANSPORT.md) |
+| `mpi-collaborate` | Distributed fixture selection and merging | [Core collaboration](docs/MPI_TRANSPORT.md#multi-peer-core-collaboration) |
+| `mpi-train` | Distributed learning with all current policies | [MPI training](docs/MPI_TRANSPORT.md#iid-training-across-mpi-ranks) |
 
-## Minimal IID gossip learning
-
-Implemented CPU MNIST MLP training with Top-K, random, fixed-exploration, and SONAR-style closest-peer selection, separate local validation and held-out test data, and receiver-side averaging from immutable post-training snapshots. Existing selection simulation remains available without ML dependencies. Controlled label-skew learning is implemented; adaptive control and network experiments remain future work. IID training with all four existing policies is available through `mpi-train`.
-
-```sh
-uv sync --project backend --extra learning --locked
-uv run --project backend --extra learning peershift train --config backend/configs/train_top_k.toml --output /tmp/peershift-learning --download
-```
-
-Use train_random.toml or train_fixed_exploration.toml for the paired baselines. Default settings: 10 clients, 10 rounds, 10 local steps, batch size 32, learning rate .05, own weight .5, hidden size 128, 500 training and 100 validation examples per client, 1000 test examples. All settings are configurable; Training supports MNIST/MLP/CPU, IID or label-skew partitions, and top_k/random/fixed_exploration/closest policies. The closest policy also supports multiple collaborators; see backend/configs/train_sonar_closest.toml. `exploration_probability` defaults to 0.1 and applies only to fixed exploration. Data lives in backend/data by default. Omit --download once cached. Outputs include resolved configuration, exact partitions, environment/initial-model fingerprint, selection and evaluation JSONL, and summary counts/runtime. Round -1 denotes initial evaluation. Estimated parameter payload excludes similarity discovery and transport overhead; no network traffic occurs. Similarity uses full snapshot access as a simulation assumption. Same-environment reproducibility excludes runtime.
-
-## Immediate exchange measurements
-
-Training now writes aggregation.jsonl and summary.txt. Each client is evaluated on the same local validation examples immediately before and after averaging. Benefit is before-loss minus after-loss: positive indicates immediate improvement, negative worsening. Logs include selected-peer L2 distance and collaboration history metrics from preceding rounds. These diagnostics do not influence selection or establish harmful collapse. Summary counts use 1e-8 tolerance for unchanged results; additional validation time is recorded separately. Estimated model bytes and exchange counts retain their previous meaning.
-
-After the documented training command, inspect `cat <output-directory>/summary.txt` and `head -n 3 <output-directory>/aggregation.jsonl`. Controlled label-skew learning is implemented; adaptive control and network experiments remain future work. IID training with all four existing policies is available through `mpi-train`.
+Training outputs include selections, validation/test evaluations, immediate aggregation benefit and saved configuration/partitions. The [non-IID guide](docs/NON_IID_DATA.md) explains class supports and metadata checks. The [MPI guide](docs/MPI_TRANSPORT.md) defines measured payloads, timing boundaries and provenance; serial payload figures remain estimates.
 
 ## MPI model transport demo
 

@@ -57,8 +57,8 @@ def aggregate_peers(model, own, peers, *, rule='uniform_self_and_peers', own_wei
         model.load_state_dict(merged)
 
 
-def similarities(states, metric='flat_l2'):
-    """Return larger-is-closer scores; sum_tensor_l2 follows SONAR's formula."""
+def _similarity_rows(states, metric, receivers):
+    """Shared preparation and scoring for a full matrix or selected rows."""
     if metric == 'sum_tensor_l2':
         if not states:
             raise ValueError('At least one snapshot is required')
@@ -75,12 +75,25 @@ def similarities(states, metric='flat_l2'):
                         or value.device != template.device or not value.is_floating_point()
                         or not torch.isfinite(value).all().item()):
                     raise ValueError(f'Unsupported or incompatible tensor: {name}')
-        return [[-sum(torch.linalg.vector_norm(a[name]-b[name]).item() for name in keys)
-                 for b in states] for a in states]
+        return [[-sum(torch.linalg.vector_norm(states[index][name]-b[name]).item() for name in keys)
+                 for b in states] for index in receivers]
     if metric != 'flat_l2':
         raise ValueError('Unknown similarity metric')
     vectors = [torch.cat([v.flatten() for v in state.values()]) for state in states]
-    return [[-torch.linalg.vector_norm(a-b).item() for b in vectors] for a in vectors]
+    return [[-torch.linalg.vector_norm(vectors[index]-b).item() for b in vectors] for index in receivers]
+
+
+def similarities(states, metric='flat_l2'):
+    """Return the full larger-is-closer matrix for the serial reference."""
+    states = tuple(states)
+    return _similarity_rows(states, metric, range(len(states)))
+
+
+def similarity_row(states, client_id, metric='flat_l2'):
+    """Score only this receiver's candidates without computing discarded rows."""
+    if type(client_id) is not int or not 0 <= client_id < len(states):
+        raise ValueError('Invalid client ID')
+    return _similarity_rows(states, metric, (client_id,))[0]
 
 
 def local_train(model, optimizer, batches, steps):

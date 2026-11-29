@@ -48,7 +48,6 @@ def run_demo(config_path, output):
     from mpi4py import MPI
     world = MPI.COMM_WORLD
     rank = world.Get_rank()
-    transport = None
     try:
         setup = None
         if rank == 0:
@@ -104,7 +103,6 @@ def run_demo(config_path, output):
                     row.update(logging_collective_calls=1, logging_local_encoded_bytes=len(raw.encode()))
                 all_records.extend(rows)
         transport.close()
-        transport = None
         if rank == 0:
             with (output/'exchanges.jsonl').open('w') as stream:
                 for record in all_records:

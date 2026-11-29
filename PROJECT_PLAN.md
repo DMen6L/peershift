@@ -141,34 +141,9 @@ For gossip learning, all clients train before selection/exchange. Aggregate rece
 
 These increments supersede the earlier milestone numbering as the execution order. Future milestones are documentation only until separately requested. No calendar commitment is assumed.
 
-## Current simulator usage
+## Run and verification instructions
 
-From the repository root:
-
-```sh
-uv sync --project backend --locked
-uv run --project backend peershift simulate --config backend/configs/default.toml --output /tmp/peershift-run
-uv run --project backend pytest backend/tests
-```
-
-The output directory must be empty. Logs represent selections, not network transfers. Identical seeds/configurations reproduce logs in the same supported environment.
-
-## Minimal IID gossip learning
-
-Implemented CPU MNIST MLP training with Top-K, random, fixed-exploration, and SONAR-style closest-peer selection, separate local validation and held-out test data, and receiver-side averaging from immutable post-training snapshots. Existing selection simulation remains available without ML dependencies. Controlled label-skew learning is implemented; adaptive control and network experiments remain future work. IID training with all four existing policies is available through `mpi-train`.
-
-```sh
-uv sync --project backend --extra learning --locked
-uv run --project backend --extra learning peershift train --config backend/configs/train_top_k.toml --output /tmp/peershift-learning --download
-```
-
-Use train_random.toml or train_fixed_exploration.toml for the paired baselines. Default settings: 10 clients, 10 rounds, 10 local steps, batch size 32, learning rate .05, own weight .5, hidden size 128, 500 training and 100 validation examples per client, 1000 test examples. All settings are configurable; Training supports MNIST/MLP/CPU, IID or label-skew partitions, and top_k/random/fixed_exploration/closest policies. The closest policy also supports multiple collaborators; see backend/configs/train_sonar_closest.toml. `exploration_probability` defaults to 0.1 and applies only to fixed exploration. Data lives in backend/data by default. Omit --download once cached. Outputs include resolved configuration, exact partitions, environment/initial-model fingerprint, selection and evaluation JSONL, and summary counts/runtime. Round -1 denotes initial evaluation. Estimated parameter payload excludes similarity discovery and transport overhead; no network traffic occurs. Similarity uses full snapshot access as a simulation assumption. Same-environment reproducibility excludes runtime.
-
-## Immediate exchange measurements
-
-Training now writes aggregation.jsonl and summary.txt. Each client is evaluated on the same local validation examples immediately before and after averaging. Benefit is before-loss minus after-loss: positive indicates immediate improvement, negative worsening. Logs include selected-peer L2 distance and collaboration history metrics from preceding rounds. These diagnostics do not influence selection or establish harmful collapse. Summary counts use 1e-8 tolerance for unchanged results; additional validation time is recorded separately. Estimated model bytes and exchange counts retain their previous meaning.
-
-After the documented training command, inspect `cat <output-directory>/summary.txt` and `head -n 3 <output-directory>/aggregation.jsonl`. Controlled label-skew learning is implemented; adaptive control and network experiments remain future work. IID training with all four existing policies is available through `mpi-train`.
+Use [backend instructions](backend/README.md) for simulator/serial commands and dependency setup, [the MPI guide](docs/MPI_TRANSPORT.md) for distributed execution and strict verification, and [the non-IID guide](docs/NON_IID_DATA.md) for controlled label-skew experiments. Detailed commands and artifact definitions live in those guides to avoid divergent copies in the roadmap.
 
 ## MPI training verification refinements
 
