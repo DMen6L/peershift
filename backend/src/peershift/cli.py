@@ -1,46 +1,43 @@
 """Command line entry point."""
 import argparse
+from importlib import import_module
 from .simulation import Config, run
 
 
 def main():
     parser = argparse.ArgumentParser(prog='peershift')
     commands = parser.add_subparsers(dest='command', required=True)
-    simulate = commands.add_parser('simulate')
-    simulate.add_argument('--config', required=True)
-    simulate.add_argument('--output', required=True)
-    train = commands.add_parser("train")
-    train.add_argument("--config", required=True)
-    train.add_argument("--output", required=True)
-    train.add_argument("--download", action="store_true")
-    mpi_demo = commands.add_parser("mpi-demo", help="Exchange known models across MPI ranks without training")
-    mpi_demo.add_argument("--config", required=True)
-    mpi_demo.add_argument("--output", required=True)
-    collaborate = commands.add_parser("mpi-collaborate", help="Discover, select and merge peer models across MPI ranks; no training")
-    collaborate.add_argument("--config", required=True)
-    collaborate.add_argument("--output", required=True)
-    mpi_train = commands.add_parser("mpi-train", help="Train MNIST clients across MPI ranks using configured peer selection")
-    mpi_train.add_argument("--config", required=True)
-    mpi_train.add_argument("--output", required=True)
-    mpi_train.add_argument("--download", action="store_true")
+    for name, help_text in (
+        ('simulate', None),
+        ('train', None),
+        ('mpi-demo', 'Exchange known models across MPI ranks without training'),
+        ('mpi-collaborate', 'Discover, select and merge peer models across MPI ranks; no training'),
+        ('mpi-train', 'Train MNIST clients across MPI ranks using configured peer selection'),
+    ):
+        command = commands.add_parser(name, **({'help': help_text} if help_text else {}))
+        command.add_argument('--config', required=True)
+        command.add_argument('--output', required=True)
+        if name in ('train', 'mpi-train'):
+            command.add_argument('--download', action='store_true')
     args = parser.parse_args()
     try:
         if args.command == "mpi-train":
             try:
                 from .mpi_training import run_mpi_training
-                from mpi4py import MPI
-                import torchvision
+                import_module('mpi4py.MPI')
+                import_module('torchvision')
             except (ImportError, RuntimeError) as error:
                 parser.error(f"MPI training requires MPI and: uv sync --project backend --extra learning --extra mpi ({error})")
             run_mpi_training(args.config, args.output, download=args.download)
         elif args.command in ("mpi-demo", "mpi-collaborate"):
             try:
-                from .mpi_demo import run_demo
-                from .mpi_collaboration import run_collaboration
-                from mpi4py import MPI
+                if args.command == 'mpi-demo':
+                    from .mpi_demo import run_demo as runner
+                else:
+                    from .mpi_collaboration import run_collaboration as runner
+                import_module('mpi4py.MPI')
             except (ImportError, RuntimeError) as error:
                 parser.error(f"MPI requires a compatible MPI runtime and: uv sync --project backend --extra mpi ({error})")
-            runner = run_demo if args.command == "mpi-demo" else run_collaboration
             runner(args.config, args.output)
         elif args.command == "train":
             try:

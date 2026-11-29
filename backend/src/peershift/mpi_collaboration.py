@@ -5,7 +5,6 @@ from importlib.metadata import version
 import json
 from pathlib import Path
 import platform
-import subprocess
 import sys
 import tomllib
 
@@ -13,9 +12,10 @@ import numpy as np
 import torch
 
 from .detector import collaboration_metrics
-from .learning import aggregate_peers, aggregation_weights, make_model, similarities, snapshot
+from .learning import aggregate_peers, aggregation_weights, make_model, similarity_row, snapshot
 from .model_buffer import pack_state
 from .mpi_transport import MPITransport
+from .provenance import code_provenance
 from .selection import closest_select
 
 
@@ -53,20 +53,11 @@ def fixture_model(config, rank):
     return make_model(config.hidden_size)
 
 
-def _revision():
-    try:
-        return subprocess.run(['git', 'rev-parse', 'HEAD'], capture_output=True,
-                              text=True, check=True, timeout=5).stdout.strip()
-    except (OSError, subprocess.SubprocessError):
-        return 'unavailable'
-
-
 def run_collaboration(config_path, output):
     from mpi4py import MPI
     world = MPI.COMM_WORLD
     rank = world.Get_rank()
     started = MPI.Wtime()
-    transport = None
     try:
         setup = None
         if rank == 0:
@@ -92,10 +83,11 @@ def run_collaboration(config_path, output):
         history = deque(maxlen=config.history_window)
         discovery_peers = [peer for peer in range(world.Get_size()) if peer != rank]
         if rank == 0:
+            provenance = code_provenance()
             (output/'config.toml').write_text(''.join(f'{key} = {json.dumps(value)}\n'
                                                     for key, value in asdict(config).items()))
             (output/'manifest.json').write_text(json.dumps(dict(
-                code_revision=_revision(), python=platform.python_version(),
+                **provenance, python=platform.python_version(),
                 numpy=np.__version__, torch=torch.__version__, mpi4py=version('mpi4py'),
                 mpi_library=MPI.Get_library_version(),
                 discovery='dense full-snapshot; every rank receives every other rank',
@@ -114,7 +106,7 @@ def run_collaboration(config_path, output):
             states = [{name: states[peer][name] for name in sorted(own)}
                       for peer in range(world.Get_size())]
             selection_started = MPI.Wtime()
-            scores = similarities(states, config.similarity_metric)[rank]
+            scores = similarity_row(states, rank, config.similarity_metric)
             selected = closest_select(rank, scores, config.num_collaborators)
             before = collaboration_metrics(history, config.num_clients-1)
             aggregate_peers(model, own, [states[peer] for peer in selected],
@@ -149,7 +141,6 @@ def run_collaboration(config_path, output):
                     row.update(logging_collective_calls=1, logging_local_encoded_bytes=len(raw.encode()))
                 all_records.extend(rows)
         transport.close()
-        transport = None
         # Each rank writes its own final state; models are never gathered at root.
         rank_output = output/f'rank-{rank}'
         rank_output.mkdir()

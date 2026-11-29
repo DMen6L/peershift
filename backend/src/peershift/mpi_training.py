@@ -14,7 +14,7 @@ import torch
 from torch.utils.data import DataLoader, Subset
 
 from .detector import collaboration_metrics, peer_entropy, repetition_rate
-from .learning import (make_model, snapshot, local_train, evaluate, similarities,
+from .learning import (make_model, snapshot, local_train, evaluate, similarity_row,
                        aggregate_peers, aggregation_weights)
 from .model_buffer import pack_state
 from .provenance import code_provenance
@@ -145,7 +145,7 @@ def run_mpi_training(config_path, output, datasets=None, download=False):
                 # Transport packs alphabetical keys; restore serial model order
                 # for both distance formulas to reproduce the reference exactly.
                 states = [{name: states[peer][name] for name in own} for peer in range(size)]
-                scores = similarities(states, config.similarity_metric)[rank]
+                scores = similarity_row(states, rank, config.similarity_metric)
                 if grouped:
                     selected = closest_select(rank, scores, config.num_collaborators)
                     branch, fallback = 'closest', None

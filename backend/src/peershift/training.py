@@ -162,11 +162,9 @@ def run_training(config, output, datasets=None, download=False):
     torch.use_deterministic_algorithms(True)
     torch.manual_seed(config.seed)
     initial = snapshot(make_model(config.hidden_size))
-    partitions = partition_data['clients']
-    test_indices = partition_data['test']
     clients = [make_client(config, train, partition, initial, i)
-               for i, partition in enumerate(partitions)]
-    test_loader = DataLoader(Subset(test, test_indices), batch_size=config.batch_size)
+               for i, partition in enumerate(partition_data['clients'])]
+    test_loader = DataLoader(Subset(test, partition_data['test']), batch_size=config.batch_size)
     streams=[random.Random(f'{config.seed}:client:{i}') for i in range(config.num_clients)]
     exploration_streams=[random.Random(f'{config.seed}:exploration:{i}') for i in range(config.num_clients)]
     output.mkdir(parents=True,exist_ok=True)
