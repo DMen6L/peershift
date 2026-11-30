@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="Inspect local PeerShift experiment configuration, learning curves, collaboration, and adaptive exploration.">
+  <title>PeerShift · Experiment explorer</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="data.js" defer></script>
+  <script src="demo.js" defer></script>
+  <script src="app.js" defer></script>
+  <script src="launcher.js" defer></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="#overview"><span class="brand-symbol" aria-hidden="true">P<span>↗</span></span>PeerShift</a>
+    <div class="sidebar-label">RESEARCH WORKSPACE</div>
+    <nav aria-label="Dashboard sections">
+      <a href="#overview">Overview <span>01</span></a>
+      <a href="#learning">Learning curves <span>02</span></a>
+      <a href="#collaboration">Collaboration <span>03</span></a>
+      <a href="#findings">Findings <span>04</span></a>
+      <a href="#configuration">Configuration <span>05</span></a>
+    </nav>
+    <div class="sidebar-note"><span class="sidebar-label">THE QUESTION</span><p>Can changing collaborators help when learning stalls?</p><small>Decentralized learning.<br>Local decisions. Measurable evidence.</small></div>
+    <div class="local-note"><span aria-hidden="true">◉</span> Local experiment workspace<small>Saved runs and local MPI training.</small></div>
+  </aside>
+  <main id="overview">
+    <header class="topbar"><span>PeerShift / <strong>Experiment explorer</strong></span><span class="tag">RESEARCH PROTOTYPE</span></header>
+    <section class="page-heading">
+      <div><div class="eyebrow">FROM COLLABORATION TO EVIDENCE</div><h1>See how peers learn.</h1><p>Inspect the setup, follow the exchanges, and read the results.</p></div>
+      <div class="actions"><button id="demo-button" class="secondary">View demo</button><button id="import-button" class="primary">Open result folder</button></div>
+    </section>
+    <input id="folder-input" type="file" webkitdirectory multiple hidden>
+    <input id="files-input" type="file" accept=".toml,.json,.jsonl" multiple hidden>
+    <div class="import-help">Choose the output folder from <code>simulate</code>, <code>train</code>, or <code>mpi-train</code>. <button id="files-button" class="text-button">Choose individual files instead</button></div>
+    <div id="error" role="alert" hidden></div>
+    <section class="panel launch-panel" aria-labelledby="launch-title">
+      <div class="panel-heading"><h2 id="launch-title">New experiment</h2><span class="tag">LOCAL MPI · MAX 6 CLIENTS</span></div>
+      <p id="service-status" class="chart-note" role="status">Connecting to local experiment service…</p>
+      <form id="launch-form">
+        <fieldset id="launch-fields" disabled>
+          <div class="launch-grid">
+            <label>Seed<input name="seed" type="number" min="0" max="2147483647" step="1" value="42" required></label>
+            <label>Clients<input name="num_clients" type="number" min="2" max="6" step="1" value="3" required></label>
+            <label>Rounds<input name="rounds" type="number" min="1" max="100" step="1" value="30" required></label>
+            <label>Dataset<select disabled aria-label="Dataset"><option>MNIST</option></select></label>
+            <label>Policy<select name="policy"><option value="adaptive">Adaptive PeerShift</option><option value="top_k">Top-K</option><option value="random">Uniform random</option><option value="fixed_exploration">Fixed exploration</option><option value="closest">Closest collaborators</option></select></label>
+            <label>Top-K candidate pool<input name="k" type="number" min="1" max="2" step="1" value="1" required></label>
+            <label>Actual collaborators<input name="num_collaborators" type="number" min="1" max="2" step="1" value="1" required disabled></label>
+            <label>Distribution<select name="partition"><option value="iid">IID</option><option value="label_skew">Non-IID · label-skew</option></select></label>
+            <label>Labels per client<input name="labels_per_client" type="number" min="1" max="10" step="1" value="4" required disabled></label>
+          </div>
+          <p id="form-explanation" class="chart-note"></p>
+          <details class="fixed-profile"><summary>Fixed training settings</summary><p>CPU MLP, hidden size 16, 2 local steps per round, batch size 16, learning rate 0.05. Per client: 64 training and 16 validation examples; held-out test: 64 examples. Summed tensor-L2 similarity, uniform self-plus-peer averaging. Fixed exploration probability: 0.1.</p><p>Adaptive defaults: 10-selection history, 6-loss window, warmup 10, patience 3, entropy threshold 0.5, minimum relative improvement 0.01, exploration probability 0.5 for 3 rounds, cooldown 5. Thresholds remain untuned.</p></details>
+          <button class="primary" type="submit" id="launch-button">Start MPI training</button>
+        </fieldset>
+      </form>
+      <p id="launch-error" class="error" role="alert" hidden></p>
+      <div class="job-controls"><label>Saved local experiments<select id="job-select"><option value="">Select an experiment</option></select></label><button id="cancel-button" class="secondary" disabled>Cancel training</button></div>
+      <p id="job-status" role="status" aria-live="polite">No experiment selected.</p>
+      <progress id="job-progress" value="0" max="100" aria-label="Completed training rounds"></progress>
+      <details><summary>Process output</summary><pre id="process-output">No output yet.</pre></details>
+    </section>
+    <div id="source-banner" class="source-banner" role="status" aria-live="polite"></div>
+    <section class="run-heading"><div><h2 id="run-name"></h2><div id="run-tags" class="tags"></div></div><label class="client-control">Display scope<select id="client-select" aria-label="Filter plots and findings by client"><option value="all">All clients · mean</option></select></label></section>
+    <div id="warnings" class="warnings" aria-live="polite"></div>
+    <section id="stats" class="stats" aria-label="Experiment overview"></section>
+    <section id="learning" class="section-heading"><div><h2>Learning, round by round</h2><p>Observed progress on local validation and held-out test data.</p></div><span class="scope-note">All clients · arithmetic mean</span></section>
+    <div class="chart-grid">
+      <article class="panel"><div class="panel-heading"><h3>Held-out test accuracy</h3><span class="legend"><i class="teal"></i>Higher is better</span></div><div id="accuracy-chart" class="chart"></div></article>
+      <article class="panel"><div class="panel-heading"><h3>Local validation loss</h3><span class="legend"><i class="blue"></i>Lower is better</span></div><div id="loss-chart" class="chart"></div></article>
+    </div>
+    <section id="collaboration" class="section-heading"><div><h2>Who learns with whom?</h2><p>Directed selections and the controller state used in each round.</p></div></section>
+    <div class="chart-grid collaboration-grid">
+      <article class="panel"><div class="panel-heading"><h3>Collaborator selections</h3><span class="legend">Darker = more selections</span></div><p class="chart-note">Rows select peers in columns. A selection updates only the receiver.</p><div id="matrix-chart" class="matrix"></div></article>
+      <article class="panel"><div class="panel-heading"><h3>Adaptive state timeline</h3></div><div class="state-legend"><span><i class="normal"></i>Normal</span><span><i class="exploring"></i>Exploring</span><span><i class="cooldown"></i>Cooldown</span><span><i class="missing"></i>No record</span></div><div id="state-chart" class="timeline"></div><p class="chart-note">Exploring gives a chance of choosing outside Top-K. It does not guarantee an outside-pool selection.</p></article>
+    </div>
+    <article class="panel diversity-panel"><div class="panel-heading"><h3>Collaboration diversity</h3><span class="legend"><i class="teal"></i>Logged peer-selection entropy</span></div><div id="diversity-chart" class="chart short-chart"></div><p class="chart-note">Public telemetry entropy is distinct from the controller's window-normalized entropy. Greater diversity alone does not establish better learning.</p></article>
+    <section id="findings" class="section-heading"><div><h2>What this run tells us</h2><p>Descriptive findings from the imported records, with their limits.</p></div><button id="export-button" class="secondary">Export report</button></section>
+    <div id="verdicts" class="verdict-grid"></div>
+    <section class="panel budget-panel"><div class="panel-heading"><h3>Work and communication</h3><span class="tag">WHOLE RUN</span></div><div id="budgets" class="budget-grid"></div><p class="chart-note">MPI discovery sends, selected model contributions, and serial payload estimates describe different costs. Wire-level traffic is not measured.</p></section>
+    <section id="configuration" class="section-heading"><div><h2>The experiment setup</h2><p>Saved settings are shown as recorded, rather than inferred from defaults.</p></div></section>
+    <div class="config-grid"><article class="panel"><div class="panel-heading"><h3>Training &amp; selection</h3></div><dl id="base-config" class="config-list"></dl></article><article class="panel"><div class="panel-heading"><h3>Adaptive controller</h3></div><dl id="adaptive-config" class="config-list"></dl></article></div>
+    <details class="panel raw-panel"><summary>Saved manifest &amp; summary</summary><pre id="raw-records"></pre></details>
+    <details class="panel raw-panel"><summary>Accessible plot data &amp; recent selections</summary><div id="data-tables"></div></details>
+    <footer>PeerShift · Experiment explorer <span>One run is an observation. Paired experiments establish comparisons.</span></footer>
+    <noscript><p class="error">Enable JavaScript to read local experiment files and render plots.</p></noscript>
+  </main>
+</body>
+</html>

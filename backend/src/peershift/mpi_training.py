@@ -13,6 +13,7 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader, Subset
 
+from .adaptive import controller_selection_fields, controller_summary
 from .detector import collaboration_metrics, peer_entropy, repetition_rate
 from .learning import (make_model, snapshot, local_train, evaluate, similarity_row,
                        aggregate_peers, aggregation_weights)
@@ -112,6 +113,8 @@ def run_mpi_training(config_path, output, datasets=None, download=False):
             if rank == 0:
                 streams = {name: stack.enter_context((output/f'{name}.jsonl').open('w'))
                            for name in ('evaluations', 'selections', 'aggregation', 'exchanges')}
+                if config.policy=='adaptive':
+                    streams['controller']=stack.enter_context((output/'controller.jsonl').open('w'))
             def evaluation(round_index):
                 val, _ = evaluate(client.model, client.validation)
                 loss, accuracy = evaluate(client.model, test_loader)
@@ -122,7 +125,7 @@ def run_mpi_training(config_path, output, datasets=None, download=False):
             if rank == 0:
                 for row in initial_evaluations:
                     streams['evaluations'].write(json.dumps(row)+'\n')
-            benefits, exchanges, final_evaluations, round_timings = [], [], [], []
+            benefits, exchanges, final_evaluations, round_timings, controller_records = [], [], [], [], []
             for round_index in range(config.rounds):
                 round_started = MPI.Wtime()
                 pre_training_hash = pack_state(snapshot(client.model)).digest
@@ -146,14 +149,16 @@ def run_mpi_training(config_path, output, datasets=None, download=False):
                 # for both distance formulas to reproduce the reference exactly.
                 states = [{name: states[peer][name] for name in own} for peer in range(size)]
                 scores = similarity_row(states, rank, config.similarity_metric)
+                adaptive=client.controller.begin_round(round_index) if client.controller else None
                 if grouped:
                     selected = closest_select(rank, scores, config.num_collaborators)
                     branch, fallback = 'closest', None
                     prior = {key+'_before_selection': value for key, value in
                              collaboration_metrics(client.history, size-1).items()}
                 else:
-                    decision = select_peer(rank, scores, config.k, policy=config.policy,
-                                           exploration_probability=config.exploration_probability,
+                    decision = select_peer(rank, scores, config.k,
+                                           policy=adaptive['sampling_policy'] if adaptive is not None else config.policy,
+                                           exploration_probability=adaptive['effective_exploration_probability'] if adaptive is not None else config.exploration_probability,
                                            rng=selection_rng, exploration_rng=exploration_rng)
                     selected = (decision.selected_peer,)
                     branch, fallback = decision.selection_branch, decision.fallback_reason
@@ -180,6 +185,9 @@ def run_mpi_training(config_path, output, datasets=None, download=False):
                                              repetition_rate=repetition_rate(client.history),
                                              unique_peers=len(set(client.history)))
                     diagnostic_details = dict(selected_peer=selected[0], selected_peer_distance=-scores[selected[0]])
+                if adaptive is not None:
+                    selection_details.update(controller_selection_fields(adaptive))
+                    diagnostic_details.update(controller_selection_fields(adaptive))
                 selection = dict(round=round_index, client=rank, policy=config.policy,
                                  selection_branch=branch, fallback_reason=fallback, **selection_details)
                 selection_aggregation_seconds = MPI.Wtime()-collaboration_started
@@ -216,7 +224,13 @@ def run_mpi_training(config_path, output, datasets=None, download=False):
                                post_aggregation_evaluation_seconds=post_aggregation_evaluation_seconds,
                                training_alignment_calls=1, round_completion_calls=1,
                                round_timing_collective_calls=1)
-                encoded = json.dumps(dict(selection=selection, evaluation=after, aggregation=diagnostic, exchange=metrics), sort_keys=True)
+                record=dict(selection=selection,evaluation=after,aggregation=diagnostic,exchange=metrics)
+                if adaptive is not None:
+                    metrics.update(controller_selection_fields(adaptive))
+                    controller_record=client.controller.observe_round(round_index,selected[0],after['validation_loss'])
+                    controller_record.update(selection_branch=branch,fallback_reason=fallback)
+                    record['controller']=controller_record
+                encoded = json.dumps(record, sort_keys=True)
                 logging_started = MPI.Wtime()
                 gathered = world.gather(encoded, root=0)
                 logging_gather_seconds = MPI.Wtime()-logging_started
@@ -231,10 +245,13 @@ def run_mpi_training(config_path, output, datasets=None, download=False):
                         for name, key in (('selections','selection'), ('evaluations','evaluation'),
                                           ('aggregation','aggregation')):
                             streams[name].write(json.dumps(record[key])+'\n')
+                        if config.policy=='adaptive':
+                            streams['controller'].write(json.dumps(record['controller'])+'\n')
+                            controller_records.append(record['controller'])
                         benefits.append(record['aggregation']['aggregation_benefit'])
                         round_records.append(record['exchange'])
                         final_evaluations.append(record['evaluation'])
-                    for name in ('selections', 'evaluations', 'aggregation'):
+                    for name in ('selections', 'evaluations', 'aggregation') + (('controller',) if config.policy=='adaptive' else ()):
                         streams[name].flush()
                     logging_write_seconds = MPI.Wtime()-writing_started
                 completion_started = MPI.Wtime()
@@ -282,6 +299,7 @@ def run_mpi_training(config_path, output, datasets=None, download=False):
                            final_mean_test_accuracy=sum(row['test_accuracy'] for row in final_evaluations)/size,
                            final_mean_test_loss=sum(row['test_loss'] for row in final_evaluations)/size,
                            **totals, **_benefit_summary(benefits))
+            if config.policy=='adaptive':summary.update(controller_summary(controller_records))
             if 'partition_info' in partitions:
                 summary['partition_info'] = partitions['partition_info']
             partition_line = f'Data partition: {config.partition}'

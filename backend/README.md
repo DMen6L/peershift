@@ -24,11 +24,11 @@ The distributed milestone requires MPI via `mpi4py`: one process per client, rea
 
 Use `backend/configs/top_k.toml`, `backend/configs/random.toml`, or `backend/configs/fixed_exploration.toml` with the existing simulate command, each into a separate empty output directory. All three use matching seeds and selection budgets.
 
-`policy` defaults to `top_k`; `exploration_probability` defaults to 0.1 and applies only to `fixed_exploration`. Random selection samples any eligible peer. Fixed exploration samples outside Top-K with that probability, otherwise inside Top-K. If no outside candidates exist it falls back to Top-K. Logs include `policy`, `selection_branch`, and nullable `fallback_reason`. Diversity differences do not establish learning benefits; IID training supports all three policies, while adaptive control remains future work.
+`policy` defaults to `top_k`; `exploration_probability` defaults to 0.1 and applies only to `fixed_exploration`. Random selection samples any eligible peer. Fixed exploration samples outside Top-K with that probability, otherwise inside Top-K. If no outside candidates exist it falls back to Top-K. Logs include `policy`, `selection_branch`, and nullable `fallback_reason`. Diversity differences do not establish learning benefits; IID training supports these baselines and the adaptive policy documented below.
 
 ## Minimal IID gossip learning
 
-Implemented CPU MNIST MLP training with Top-K, random, fixed-exploration, and SONAR-style closest-peer selection, separate local validation and held-out test data, and receiver-side averaging from immutable post-training snapshots. Existing selection simulation remains available without ML dependencies. Controlled label-skew learning is implemented; adaptive control and network experiments remain future work. IID training with all four existing policies is available through `mpi-train`.
+Implemented CPU MNIST MLP training with Top-K, random, fixed-exploration, and SONAR-style closest-peer selection, separate local validation and held-out test data, and receiver-side averaging from immutable post-training snapshots. Existing selection simulation remains available without ML dependencies. Controlled label-skew learning is implemented; rule-based adaptive control is implemented; controlled learning/network experiments remain pending. IID training with all four baseline policies plus adaptive exploration is available through `mpi-train`.
 
 ```sh
 uv sync --project backend --extra learning --locked
@@ -41,7 +41,7 @@ Use train_random.toml or train_fixed_exploration.toml for the paired baselines. 
 
 Training now writes aggregation.jsonl and summary.txt. Each client is evaluated on the same local validation examples immediately before and after averaging. Benefit is before-loss minus after-loss: positive indicates immediate improvement, negative worsening. Logs include selected-peer L2 distance and collaboration history metrics from preceding rounds. These diagnostics do not influence selection or establish harmful collapse. Summary counts use 1e-8 tolerance for unchanged results; additional validation time is recorded separately. Estimated model bytes and exchange counts retain their previous meaning.
 
-After the documented training command, inspect `cat <output-directory>/summary.txt` and `head -n 3 <output-directory>/aggregation.jsonl`. Controlled label-skew learning is implemented; adaptive control and network experiments remain future work. IID training with all four existing policies is available through `mpi-train`.
+After the documented training command, inspect `cat <output-directory>/summary.txt` and `head -n 3 <output-directory>/aggregation.jsonl`. Controlled label-skew learning is implemented; rule-based adaptive control is implemented; controlled learning/network experiments remain pending. IID training with all four baseline policies plus adaptive exploration is available through `mpi-train`.
 
 ## Test verification modes
 
@@ -80,7 +80,7 @@ See [the reimplementation guide](../docs/SONAR_REIMPLEMENTATION_GUIDE.md) for up
 
 ## MPI core collaboration
 
-The `mpi-collaborate` command runs independent ranks using multi-peer transfers, dense frozen-model discovery, closest selection and receiver-local aggregation. It reuses discovered snapshots and counts discovery traffic separately from selected model contributions. This is a seeded fixture simulation without training; see [MPI launch instructions](../docs/MPI_TRANSPORT.md#multi-peer-core-collaboration) for the four-client example, outputs and limitations. IID training with all four existing policies is available through `mpi-train`; see the training section of the MPI guide.
+The `mpi-collaborate` command runs independent ranks using multi-peer transfers, dense frozen-model discovery, closest selection and receiver-local aggregation. It reuses discovered snapshots and counts discovery traffic separately from selected model contributions. This is a seeded fixture simulation without training; see [MPI launch instructions](../docs/MPI_TRANSPORT.md#multi-peer-core-collaboration) for the four-client example, outputs and limitations. IID training with all four baseline policies plus adaptive exploration is available through `mpi-train`; see the training section of the MPI guide.
 
 ## IID MPI training
 
@@ -88,4 +88,8 @@ Use `mpi-train` with `backend/configs/train_mpi_closest.toml` to run real MNIST 
 
 ## Controlled non-IID training
 
-Use `partition="label_skew"` with `labels_per_client` to assign fixed-size class-restricted training and validation sets. Both serial and MPI runners support all four current policies. The shared example is `backend/configs/train_label_skew.toml`; IID remains the default. See [non-IID data instructions](../docs/NON_IID_DATA.md) for the allocator, coverage checks, artifacts and verification.
+Use `partition="label_skew"` with `labels_per_client` to assign fixed-size class-restricted training and validation sets. Both serial and MPI runners support all four baseline policies plus adaptive exploration. The shared example is `backend/configs/train_label_skew.toml`; IID remains the default. See [non-IID data instructions](../docs/NON_IID_DATA.md) for the allocator, coverage checks, artifacts and verification.
+
+## Adaptive PeerShift policy
+
+`policy="adaptive"` combines persistent concentration with insufficient local validation improvement, temporarily explores outside Top-K, then cools down. It uses existing neural-network training and one collaborator in both serial/MPI runners. See [adaptive exploration instructions](../docs/ADAPTIVE_EXPLORATION.md) for matched example configs, untuned thresholds, state timing, logs and testing. Held-out test results never enter decisions.

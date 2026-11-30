@@ -153,7 +153,7 @@ Keep optimizer state local. With current momentum-free SGD there are no momentum
 
 ## 7. MPI communication and discovery
 
-Use MPI through `mpi4py`, one rank per client, with a private communicator for protocol messages. Our transport supports multiple requested peers per rank through `exchange_many`, with the one-peer `exchange` compatibility wrapper. The `mpi-collaborate` fixture implements dense full-snapshot discovery, local closest-peer selection and merging; the separate `mpi-train` command integrates IID training for closest, Top-K, random and fixed exploration with serial-reference parity. Controlled label-skew learning is supported through the shared data allocator; adaptive control remains pending.
+Use MPI through `mpi4py`, one rank per client, with a private communicator for protocol messages. Our transport supports multiple requested peers per rank through `exchange_many`, with the one-peer `exchange` compatibility wrapper. The `mpi-collaborate` fixture implements dense full-snapshot discovery, local closest-peer selection and merging; the separate `mpi-train` command integrates IID training for closest, Top-K, random and fixed exploration with serial-reference parity. Controlled label-skew learning is supported through the shared data allocator; rule-based adaptive control is implemented in both runners.
 
 For a synchronous multi-peer design:
 
@@ -220,13 +220,13 @@ Actual model-buffer bytes, logical encoded metadata bytes, and network wire traf
 
 The research addition is an adaptive exploration controller, not merely another transport. It should observe local validation progress and prior collaboration history without using held-out test outcomes.
 
-Keep these proposed states explicit:
+The implemented controller keeps these states explicit:
 
-- **Normal:** baseline selection and configured normal exploration.
+- **Normal:** Top-K selection with zero exploration probability.
 - **Exploring:** temporarily increase exploration after persistent concentration AND validation stagnation, with adequate warmup/history.
 - **Cooldown:** suppress new triggers for a configured period before returning to Normal.
 
-Specify trigger windows, minimum improvement, patience, duration and reset rules in a separate implementation plan. Test concentration without plateau, plateau without concentration, noise, recovery, and adverse exploration. Upstream's examined dynamic sampler has closest selection and exploratory TODOs; do not describe the PeerShift controller as already supplied by SONAR. [Dynamic sampler][dynamic]
+See [the adaptive controller contract](ADAPTIVE_EXPLORATION.md) for implemented windows, minimum improvement, patience, duration and reset rules. Test concentration without plateau, plateau without concentration, noise, recovery, and adverse exploration. Upstream's examined dynamic sampler has closest selection and exploratory TODOs; do not describe the PeerShift controller as already supplied by SONAR. [Dynamic sampler][dynamic]
 
 Implement in bounded feature increments:
 
@@ -236,7 +236,7 @@ Implement in bounded feature increments:
 | MPI learning | Connect local training to real exchange using random selection first; verify per-client models and observations against the reference. |
 | SONAR-style baselines | Add explicit closest-collaborator semantics, matching distance/aggregation choices and accounted discovery; retain current pool-sampling baselines under distinct names. |
 | Heterogeneous experiments | Add reproducible non-IID/domain partitions and paired baseline comparisons. |
-| Adaptive controller | Add synthetic-trace verification, then integrate observation-driven exploration. |
+| Adaptive controller | Implemented with synthetic-trace and serial/MPI verification; controlled policy evaluation remains. |
 | Systems evaluation | Validate multi-host operation, controlled latency/bandwidth profiles, and end-to-end communication/performance trade-offs. |
 
 This sequence rebuilds the relevant concepts using our own implementation. It does not require reproducing every SONAR algorithm or adopting its original module layout.
@@ -247,11 +247,11 @@ This sequence rebuilds the relevant concepts using our own implementation. It do
 | --- | --- | --- |
 | `learning.py` | MLP, local SGD, snapshots, flattened and summed tensor-L2 scores, fixed-self and uniform multi-peer averaging | Additional model/buffer types or metrics only when required |
 | `selection.py` | Legacy pool/random/exploration primitives plus deterministic closest-m selection | Generalized sampling for non-closest multi-peer policies if required |
-| `training.py` / `partitioning.py` | Shared IID/label-skew preparation and learning for all four policies, serial/MPI parity, distinct pool/collaborator settings | Additional non-IID allocation methods and adaptive control |
+| `training.py` / `partitioning.py` | Shared IID/label-skew preparation and learning for four baselines plus adaptive exploration, serial/MPI parity, distinct pool/collaborator settings | Additional non-IID allocation methods and controlled policy comparisons |
 | `model_buffer.py` | Owned CPU float32 serialization and schema hashing | Additional tensor/buffer types only when a selected model requires them |
-| `mpi_transport.py` | One selected snapshot per rank, real sends, collective validation and round completion | Learning integration; multiple selected peers if required by a baseline |
+| `mpi_transport.py` | Multi-peer snapshots, real sends, collective validation, and training integration | Multi-host and controlled network evaluation |
 | `mpi_demo.py` | Deterministic exchange/averaging fixtures with known peer patterns | Remains a transport correctness fixture, not a training benchmark |
-| `detector.py` | Entropy and repetition primitives | Plateau detection and controller state machine |
+| `detector.py` / `adaptive.py` | Entropy/repetition primitives and validation-driven Normal/Exploring/Cooldown controller | Threshold tuning and controlled benefit/harm evaluation |
 
 No current component needs to be discarded merely to adopt SONAR's architecture. The essential change is to make algorithm semantics, discovery costs, and process ownership explicit and independently testable.
 
