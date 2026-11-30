@@ -103,6 +103,8 @@ Run instructions are in [backend/README.md](backend/README.md). Selection simula
 
 ## Running PeerShift
 
+The [local experiment dashboard](frontend/README.md) displays saved configuration, collaborator counts, learning/diversity plots, adaptive timelines, and descriptive findings. Start it from the repository root with `python3 -m http.server 8000 --bind 127.0.0.1 --directory frontend`, open http://127.0.0.1:8000, then choose a saved result folder. No frontend build or upload is required. The initial view is explicitly synthetic demo data.
+
 [Backend setup and commands](backend/README.md) cover the dependency-free selector simulator and serial MNIST training. Learning supports all four baseline policies plus adaptive exploration with IID or controlled label-skew data.
 
 | Command | Purpose | Instructions |
