@@ -78,3 +78,52 @@ test('missing optional branch or transition fields never fabricate zero explorat
   assert.ok(b.warnings.some(w => w.includes('Controller transitions')));
   assert.ok(b.verdicts.some(v => v.title === 'Exploration trigger count unavailable'));
 });
+
+test('V1/V2 comparison verifies matched settings, partitions, provenance, and work', () => {
+  const a = makeDemo(), b = makeDemo();
+  for (const r of [a,b]) {
+    r.demo = false;
+    r.manifest = { initial_model: 'same-model', code_source_sha256: 'same-code', dataset_class: 'fixture' };
+    r.partitions = { clients: Array.from({ length: 6 }, (_, i) => ({
+      train: Array.from({ length: 64 }, (_, j) => i*80+j),
+      validation: Array.from({ length: 16 }, (_, j) => i*80+64+j) })),
+      test: Array.from({ length: 64 }, (_, i) => i) };
+    r.summary = { local_steps: 360, selected_model_contributions: 180, discovery_sent_model_messages: 900 };
+  }
+  b.config.policy = 'adaptive_v2'; b.config.adaptive_v2_min_rounds = 2;
+  assert.equal(D.compareRuns(a,b).matched, true);
+  b.config.seed++;
+  assert.match(D.compareRuns(a,b).warnings.join(' '), /Settings differ: seed/);
+  b.config.seed--;
+  b.partitions.clients[0].train[0] = 999;
+  assert.match(D.compareRuns(a,b).warnings.join(' '), /partitions: evidence differs/);
+  for (const invalid of ['', '   ', {}, []]) {
+    const broken = structuredClone(a);
+    broken.manifest.initial_model = invalid;
+    assert.equal(D.compareRuns(broken, structuredClone(broken)).matched, false);
+    assert.match(D.compareRuns(broken, structuredClone(broken)).warnings.join(' '), /initial model: matching evidence unavailable/);
+  }
+  a.partitions = b.partitions = { clients: [], test: [] };
+  assert.match(D.compareRuns(a,b).warnings.join(' '), /partitions: matching evidence unavailable/);
+});
+
+test('comparison never verifies missing provenance, partial data or synthetic results', () => {
+  const a = makeDemo(), b = makeDemo();
+  const c = D.compareRuns(a,b);
+  assert.equal(c.matched, false);
+  assert.match(c.warnings.join(' '), /Illustrative/);
+  assert.match(c.warnings.join(' '), /matching evidence unavailable/);
+  b.evaluations.pop();
+  assert.match(D.compareRuns(a,b).warnings.join(' '), /complete final learning/);
+});
+
+test('adaptive_v2 inherits unavailable-pool and warmup warnings', () => {
+  const run = D.parseRun(files({ 'config.toml': 'num_clients=3\nrounds=2\nk=2\npolicy="adaptive_v2"' }));
+  assert.match(D.analyze(run).warnings.join(' '), /outside Top-K/);
+  assert.match(D.analyze(run).warnings.join(' '), /earliest possible/);
+});
+
+test('pinning a job does not verify a comparison with that same job', () => {
+  const a = makeDemo(); a.jobId = 'same-job';
+  assert.match(D.compareRuns(a, structuredClone(a)).warnings.join(' '), /same experiment/);
+});

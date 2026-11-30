@@ -42,7 +42,7 @@ def configuration(settings):
                            ('k', 1, 5), ('labels_per_client', 1, 10), ('num_collaborators', 1, 5)):
         if type(data[key]) is not int or not low <= data[key] <= high:
             errors[key] = f'Must be an integer from {low} to {high}'
-    if data['policy'] not in ('top_k', 'random', 'fixed_exploration', 'closest', 'adaptive'):
+    if data['policy'] not in ('top_k', 'random', 'fixed_exploration', 'closest', 'adaptive', 'adaptive_v2'):
         errors['policy'] = 'Choose an existing policy'
     if data['partition'] not in ('iid', 'label_skew'):
         errors['partition'] = 'Choose IID or label-skew'

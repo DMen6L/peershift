@@ -2,7 +2,8 @@
 (function (root) {
   'use strict';
   const LOGS = ['selections', 'evaluations', 'controller', 'aggregation', 'exchanges'];
-  const FILES = ['config.toml', 'summary.json', 'manifest.json', ...LOGS.map(x => `${x}.jsonl`)];
+  const FILES = ['config.toml', 'summary.json', 'manifest.json', 'partitions.json', ...LOGS.map(x => `${x}.jsonl`)];
+  const adaptivePolicy = policy => ['adaptive', 'adaptive_v2'].includes(policy);
   const finite = x => typeof x === 'number' && Number.isFinite(x);
   const mean = values => values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
   const peers = row => row.selected_peers ?? (Number.isInteger(row.selected_peer) ? [row.selected_peer] : []);
@@ -64,8 +65,8 @@
       throw new Error('Choose one run containing config.toml and selections.jsonl. Optional learning logs will add plots.');
     }
     const config = parseConfig(files['config.toml']);
-    const run = { name, config, summary: {}, manifest: {}, demo: false };
-    for (const key of ['summary', 'manifest']) {
+    const run = { name, config, summary: {}, manifest: {}, partitions: {}, demo: false };
+    for (const key of ['summary', 'manifest', 'partitions']) {
       if (files[`${key}.json`]) run[key] = objectJSON(files[`${key}.json`], `${key}.json`);
     }
     for (const key of LOGS) {
@@ -153,11 +154,11 @@
     const warnings = [];
     if (!complete) warnings.push(`Selection log contains ${selected.length} of ${expected} expected client-rounds. This is an incomplete run.`);
     if (evaluations.length && (final.length !== width || lastRound !== c.rounds - 1)) warnings.push('Final evaluations are incomplete. Learning numbers describe only the available records.');
-    if (c.policy === 'adaptive' && controller.length !== selected.length) warnings.push('Controller trace is missing or incomplete; adaptive activity cannot be fully audited.');
+    if (adaptivePolicy(c.policy) && controller.length !== selected.length) warnings.push('Controller trace is missing or incomplete; adaptive activity cannot be fully audited.');
     if (selected.length && !branchesKnown) warnings.push('Selection branches are missing from some records. The actual outside-pool choice count is unavailable.');
     if (controller.length && !transitionsKnown) warnings.push('Controller transitions are missing from some records. The exploration trigger count is unavailable.');
-    if (c.policy === 'adaptive' && (c.k ?? 2) >= c.num_clients - 1) warnings.push('No peers exist outside Top-K. Adaptive exploration cannot change the candidate pool.');
-    if (c.policy === 'adaptive') {
+    if (adaptivePolicy(c.policy) && (c.k ?? 2) >= c.num_clients - 1) warnings.push('No peers exist outside Top-K. Adaptive exploration cannot change the candidate pool.');
+    if (adaptivePolicy(c.policy)) {
       const earliest = Math.max(c.adaptive_history_window ?? 10, c.adaptive_loss_window ?? 6, c.adaptive_warmup_rounds ?? 10) + (c.adaptive_patience ?? 3) - 1;
       if (c.rounds <= earliest) warnings.push(`This configuration ends before the earliest possible adaptive trigger (round ${earliest}, counted from zero).`);
     }
@@ -177,7 +178,54 @@
       meanBenefit: mean(aggregation.map(r => r.aggregation_benefit).filter(finite)) };
   }
 
-  const api = { FILES, parseConfig, parseRun, series, analyze, peers, mean, finite };
+  function canonical(value) {
+    if (Array.isArray(value)) return value.map(canonical);
+    if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().map(k => [k, canonical(value[k])]));
+    return value;
+  }
+
+  function compareRuns(left, right) {
+    const ignored = key => key === 'policy' || key === 'data_dir' || key.startsWith('adaptive_v2_');
+    const keys = [...new Set([...Object.keys(left.config), ...Object.keys(right.config)])].filter(k => !ignored(k));
+    const differences = keys.filter(key => left.config[key] !== right.config[key]);
+    const warnings = [];
+    if (left.jobId && left.jobId === right.jobId) warnings.push('The same experiment is selected twice. Open another run to compare.');
+    const equal = (a, b) => JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
+    if (differences.length) warnings.push(`Settings differ: ${differences.join(', ')}.`);
+    if (left.demo || right.demo) warnings.push('Illustrative demo data cannot establish an experimental comparison.');
+    const assignmentEvidence = run => {
+      const p = run.partitions, c = run.config;
+      const indices = (values, count) => Number.isInteger(count) && count > 0 && Array.isArray(values) && values.length === count &&
+        values.every(i => Number.isInteger(i) && i >= 0) && new Set(values).size === count;
+      if (!p || !Array.isArray(p.clients) || p.clients.length !== c.num_clients || !indices(p.test, c.test_samples)) return null;
+      if (p.clients.some(client => !client || !indices(client.train, c.train_per_client) || !indices(client.validation, c.validation_per_client))) return null;
+      const allocated = p.clients.flatMap(client => [...client.train, ...client.validation]);
+      return new Set(allocated).size === allocated.length ? p : null;
+    };
+    const stringEvidence = value => typeof value === 'string' && value.trim() && value !== 'unavailable' ? value : null;
+    const checks = [
+      ['initial model', stringEvidence(left.manifest.initial_model), stringEvidence(right.manifest.initial_model)],
+      ['dataset class', stringEvidence(left.manifest.dataset_class), stringEvidence(right.manifest.dataset_class)],
+      ['code sources', stringEvidence(left.manifest.code_source_sha256), stringEvidence(right.manifest.code_source_sha256)],
+      ['partitions', assignmentEvidence(left), assignmentEvidence(right)]
+    ];
+    for (const [name, a, b] of checks) {
+      if (a == null || b == null || a === 'unavailable' || b === 'unavailable') warnings.push(`${name}: matching evidence unavailable.`);
+      else if (!equal(a, b)) warnings.push(`${name}: evidence differs.`);
+    }
+    const a = analyze(left), b = analyze(right);
+    if (!a.complete || !b.complete || a.lastRound !== left.config.rounds - 1 || b.lastRound !== right.config.rounds - 1) warnings.push('At least one run is incomplete.');
+    for (const r of [left, right]) {
+      const final = r.evaluations.filter(row => row.round === r.config.rounds - 1);
+      if (final.length !== r.config.num_clients || final.some(row => !finite(row.test_accuracy) || !finite(row.validation_loss))) warnings.push(`${r.name}: complete final learning evaluations unavailable.`);
+    }
+    for (const key of ['local_steps', 'selected_model_contributions', 'discovery_sent_model_messages']) {
+      if (!finite(left.summary[key]) || !finite(right.summary[key])) warnings.push(`${key}: measured budget unavailable.`);
+      else if (left.summary[key] !== right.summary[key]) warnings.push(`${key}: budgets differ.`);
+    }
+    return { warnings, matched: warnings.length === 0, left: a, right: b };
+  }
+  const api = { FILES, parseConfig, parseRun, series, analyze, peers, mean, finite, adaptivePolicy, compareRuns };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.PeerShiftData = api;
 })(globalThis);

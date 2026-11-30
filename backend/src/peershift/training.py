@@ -18,6 +18,7 @@ from .selection import select_peer, closest_select
 from .detector import peer_entropy, repetition_rate, collaboration_metrics
 from .partitioning import label_skew_partitions, training_labels
 from .adaptive import AdaptiveSettings, AdaptiveController, controller_selection_fields, controller_summary
+from .adaptive_v2 import ADAPTIVE_POLICIES, AdaptiveV2Settings, AdaptiveV2Controller
 
 
 @dataclass(frozen=True)
@@ -46,6 +47,10 @@ class TrainingConfig:
     adaptive_exploration_probability: float = .5
     adaptive_exploration_rounds: int = 3
     adaptive_cooldown_rounds: int = 5
+    adaptive_v2_min_probability: float = .25
+    adaptive_v2_max_probability: float = .75
+    adaptive_v2_min_rounds: int = 2
+    adaptive_v2_max_rounds: int = 5
     num_collaborators: int = 1
     similarity_metric: str = 'flat_l2'
     aggregation_rule: str = 'fixed_self'
@@ -86,7 +91,8 @@ class TrainingConfig:
         if self.partition == 'label_skew' and min(self.train_per_client, self.validation_per_client) < self.labels_per_client:
             raise ValueError('Both train and validation budgets must be at least labels_per_client')
         AdaptiveSettings.from_training(self)
-        if self.policy not in ('top_k','random','fixed_exploration','closest','adaptive') or self.partition not in ('iid','label_skew') or (self.dataset,self.model,self.device) != ('mnist','mlp','cpu'):
+        AdaptiveV2Settings.from_training(self)
+        if self.policy not in ('top_k','random','fixed_exploration','closest',*ADAPTIVE_POLICIES) or self.partition not in ('iid','label_skew') or (self.dataset,self.model,self.device) != ('mnist','mlp','cpu'):
             raise ValueError('Unsupported training configuration')
 
     @classmethod
@@ -158,10 +164,15 @@ def make_client(config, train, partition, initial, client_id):
     loader = DataLoader(Subset(train, partition['train']), batch_size=config.batch_size,
                         shuffle=True, generator=generator)
     validation = DataLoader(Subset(train, partition['validation']), batch_size=config.batch_size)
+    controller = None
+    if config.policy == 'adaptive':
+        controller = AdaptiveController(AdaptiveSettings.from_training(config),client_id,config.num_clients,config.k)
+    elif config.policy == 'adaptive_v2':
+        controller = AdaptiveV2Controller(AdaptiveSettings.from_training(config),client_id,config.num_clients,config.k,
+                                          AdaptiveV2Settings.from_training(config))
     return LearningClient(model, torch.optim.SGD(model.parameters(), lr=config.learning_rate),
                           cycle(loader), validation, deque(maxlen=config.history_window),
-                          AdaptiveController(AdaptiveSettings.from_training(config),client_id,config.num_clients,config.k)
-                          if config.policy=='adaptive' else None)
+                          controller)
 
 
 def run_training(config, output, datasets=None, download=False):
@@ -196,7 +207,7 @@ def run_training(config, output, datasets=None, download=False):
     additional_validation_seconds=0.0
     started=time.perf_counter()
     with (output/'evaluations.jsonl').open('w') as evaluations, (output/'selections.jsonl').open('w') as selections, (output/'aggregation.jsonl').open('w') as diagnostics, (
-        (output/'controller.jsonl').open('w') if config.policy=='adaptive' else nullcontext()
+        (output/'controller.jsonl').open('w') if config.policy in ADAPTIVE_POLICIES else nullcontext()
     ) as controller_log:
         def record(round_index):
             validation_losses=[]
@@ -289,7 +300,7 @@ def run_training(config, output, datasets=None, download=False):
                  runtime_seconds=time.perf_counter()-started,
                  additional_validation_seconds=additional_validation_seconds,
                  **benefit_summary)
-    if config.policy=='adaptive':summary.update(controller_summary(controller_records))
+    if config.policy in ADAPTIVE_POLICIES:summary.update(controller_summary(controller_records))
     if 'partition_info' in partition_data:
         summary['partition_info'] = partition_data['partition_info']
     (output/'summary.json').write_text(json.dumps(summary))

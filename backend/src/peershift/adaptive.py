@@ -154,7 +154,28 @@ def controller_selection_fields(decision):
 
 def controller_summary(records):
     states=Counter(record['state_for_selection'] for record in records)
-    return dict(controller_triggers=sum(transition['to_state']=='exploring'
+    summary = dict(controller_triggers=sum(transition['to_state']=='exploring'
                     for record in records for transition in record['transitions']),
                 controller_rounds_by_state={state:states[state] for state in ('normal','exploring','cooldown')},
                 outside_pool_selections=sum(record['selection_branch']=='exploration' for record in records))
+    if any(record.get('controller_version') == 2 for record in records):
+        episodes = {}
+        for record in records:
+            episode = record.get('episode')
+            if not episode:
+                continue
+            key = (record['client'], episode['id'])
+            entry = episodes.setdefault(key, dict(client=record['client'], outside_pool_selections=0,
+                observed_exploration_rounds=0, observed_cooldown_rounds=0, exploration_complete=False, followup_complete=False))
+            entry.update(episode)
+            if record['state_for_selection'] == 'exploring':
+                entry['observed_exploration_rounds'] += 1
+                entry['outside_pool_selections'] += record['selection_branch'] == 'exploration'
+            if record['state_for_selection'] == 'cooldown':
+                entry['observed_cooldown_rounds'] += 1
+            entry['exploration_complete'] |= 'exploration_end_round' in episode
+            entry['followup_complete'] |= 'cooldown_end_round' in episode
+        for entry in episodes.values():
+            entry['status'] = 'completed' if entry['followup_complete'] else 'cooldown_truncated' if entry['exploration_complete'] else 'exploration_truncated'
+        summary.update(controller_version=2, controller_episodes=list(episodes.values()))
+    return summary

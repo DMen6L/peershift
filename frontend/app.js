@@ -8,6 +8,30 @@
   let run = globalThis.PeerShiftDemo.makeDemo();
   let client = null;
   let analysis;
+  let pinned = null;
+
+  function comparison() {
+    const all = D.analyze(run);
+    const final = run.evaluations.filter(r => r.round === run.config.rounds - 1);
+    $('pin-comparison').disabled = run.demo || !all.complete || all.lastRound !== run.config.rounds - 1 ||
+      final.length !== run.config.num_clients || final.some(r => !D.finite(r.test_accuracy) || !D.finite(r.validation_loss)) ||
+      run.summary.aggregation_events !== run.config.num_clients * run.config.rounds;
+    if (!pinned) return;
+    const result = D.compareRuns(pinned, run);
+    const value = (r, a, key) => {
+      if (key === 'Accuracy') return percent(a.finalAccuracy);
+      if (key === 'Validation loss') return number(D.series(r.evaluations, 'validation_loss').at(-1)?.value, 5);
+      if (key === 'Triggers') return number(a.triggers);
+      if (key === 'Exploring client-rounds') return number(a.states.exploring);
+      if (key === 'Outside-pool selections') return number(a.outside);
+      return number(r.summary[key], key === 'runtime_seconds' ? 3 : 0);
+    };
+    const fields = ['Accuracy', 'Validation loss', 'Triggers', 'Exploring client-rounds', 'Outside-pool selections', 'local_steps', 'selected_model_contributions', 'discovery_sent_model_messages', 'runtime_seconds'];
+    $('comparison-results').innerHTML = `<p class="chart-note">Pinned: ${escape(pinned.name)} (${escape(pinned.config.policy)}). Current: ${escape(run.name)} (${escape(run.config.policy)}).</p>` +
+      `<p class="chart-note">${result.matched ? 'Settings, provenance, partitions and work budgets match.' : 'Comparison is not verified as matched.'} This is one descriptive comparison, not evidence of reliable policy superiority.</p>` +
+      result.warnings.map(w => `<p class="chart-note">${escape(w)}</p>`).join('') +
+      table('All-client comparison', ['Metric', `Pinned · ${pinned.config.policy}`, `Current · ${run.config.policy}`], fields.map(key => [key.replaceAll('_', ' '), value(pinned, result.left, key), value(run, result.right, key)]));
+  }
 
   function empty(target, message) { $(target).innerHTML = `<div class="empty">${escape(message)}</div>`; }
 
@@ -143,6 +167,8 @@
     const a = lookup(accuracy), l = lookup(loss), d = lookup(diversity);
     // Keep the DOM bounded; export includes the full aggregated series.
     $('data-tables').innerHTML = '<p class="chart-note">Latest 200 plotted rounds and 100 selection records. Export the report for all plotted values. Counts show how many clients contributed to the mean.</p>' + table('Plot values', ['Round', 'Test accuracy', 'Accuracy count', 'Validation loss', 'Loss count', 'Entropy'], rounds.slice(-200).map(r => [r, percent(a.get(r)?.value), a.get(r)?.count ?? 0, number(l.get(r)?.value, 5), l.get(r)?.count ?? 0, number(d.get(r)?.value, 5)])) + table('Recent selections', ['Round', 'Client', 'Selected peers', 'Branch'], analysis.selected.slice(-100).map(r => [r.round, r.client, D.peers(r).join(', '), r.selection_branch ?? 'Not recorded']));
+    $('data-tables').innerHTML += table('Recent controller decisions', ['Round', 'Client', 'State', 'Probability', 'V2 margin', 'V2 episode rounds', 'Reason'], analysis.controller.slice(-100).map(r => [r.round, r.client, r.state_for_selection, number(r.effective_exploration_probability, 3), number(r.episode?.trigger_margin_score, 3), r.episode?.planned_rounds ?? 'V1 / unavailable', r.reason ?? 'Not recorded']));
+    comparison();
     document.documentElement.dataset.ready = 'true';
   }
 
@@ -190,11 +216,14 @@
   $('files-button').addEventListener('click', () => $('files-input').click());
   for (const id of ['folder-input', 'files-input']) $(id).addEventListener('change', event => { if (event.target.files.length) importFiles(event.target.files); });
   $('client-select').addEventListener('change', event => { client = event.target.value === 'all' ? null : Number(event.target.value); render(); });
+  $('pin-comparison').addEventListener('click', () => { pinned = structuredClone(run); comparison(); });
   $('demo-button').addEventListener('click', () => { load(globalThis.PeerShiftDemo.makeDemo()); document.dispatchEvent(new Event('peershift:manual-view')); });
   $('export-button').addEventListener('click', () => {
     const { selected, evaluations, aggregation, controller, matrix, ...findings } = analysis;
     const report = { source: run.name, illustrative_demo: run.demo, scope: client === null ? 'all clients' : `client ${client}`,
       config: run.config, manifest: run.manifest, recorded_summary: run.summary, findings,
+      comparison: pinned ? { pinned_source: pinned.name, pinned_config: pinned.config, pinned_summary: pinned.summary,
+        warnings: D.compareRuns(pinned, run).warnings, matched: D.compareRuns(pinned, run).matched } : null,
       curves: { test_accuracy: D.series(evaluations, 'test_accuracy'), validation_loss: D.series(evaluations, 'validation_loss'),
         entropy: D.series(selected.map(r => ({ ...r, diversity: r.entropy ?? r.peer_selection_entropy })), 'diversity') },
       limitation: 'Descriptive single-run report. No causal claim or policy-superiority verdict.' };

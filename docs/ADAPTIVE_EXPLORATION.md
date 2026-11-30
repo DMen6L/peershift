@@ -72,3 +72,42 @@ There are no extra evaluations, candidate probes or model transfers. MPI keeps d
 Tests cover exact synthetic state boundaries, isolated signals, noise/worsening/zero loss, finite observations, short histories, unavailable exploration and fresh windows. Controlled settings in training fixtures guarantee full cycles and retriggering for verification; they are not tuned research settings. Serial/MPI traces, choices, model tensors and budgets are compared on IID and label-skew fixtures, and altered held-out test data must not change decisions.
 
 Current execution remains single-host CPU/MNIST, with existing deterministic-model assumptions and launcher timeouts. Resume/fault recovery, multi-peer adaptation, learned controllers and scientific superiority claims are outside this increment. Experimental tuning must use validation only with a declared budget; held-out tests remain reserved for reporting. Null or harmful exploration results are acceptable.
+
+## Adaptive V2: variable episode sizing
+
+The original `policy="adaptive"` remains **V1** with the same trigger, fixed probability/duration, state timing, seeded choices, and record schema. Select **Adaptive V1 · fixed episodes** or **Adaptive V2 · variable episodes** in the dashboard. The dashboard default remains V1. CLI/serial/MPI runs select V2 with `policy="adaptive_v2"`; shared example profiles are `train_adaptive_v2_iid.toml` and `train_adaptive_v2_label_skew.toml` under `backend/configs/`.
+
+V2 is another deterministic rule-based policy, not a learned controller. It inherits V1's full/fresh windows, joint warning, patience, unavailable-pool suppression, cooldown, and controller-window reset. It changes only the size of an intervention once the existing joint trigger fires. Both versions exchange with one actual peer per client-round and use the same training/evaluation/model-discovery budgets. Episode lengths and outside-pool selection counts can differ.
+
+At the trigger, calculate two **trigger margins**, each clipped to 0..1:
+
+```text
+entropy_margin  = clip((entropy_threshold - controller_entropy) / max(entropy_threshold, 0.01))
+progress_margin = clip((min_relative_improvement - relative_improvement) / max(min_relative_improvement, 0.01))
+score = (entropy_margin + progress_margin) / 2
+probability = min_probability + (max_probability - min_probability) * score
+rounds = min_rounds + floor((max_rounds - min_rounds) * score + 0.5)
+```
+
+These are untuned margins, not a probability of collapse or a calibrated severity estimate. Both signals exactly on their trigger thresholds give score zero and minimum intervention. Zero thresholds are safe because denominators have a 0.01 floor. With defaults, persistent single-peer choices and flat loss give score one. Flat and worsening losses can both saturate the progress margin, so the score does not finely grade every worsening trajectory.
+
+The selected probability and duration stay frozen through that episode. Current-round observations, test outcomes, immediate aggregation benefit, and earlier episode outcomes never resize it. No early exit or extension is introduced. With a strong persistent warning, defaults explore rounds 12–16 and cool down 17–21; fresh-history requirements permit the next trigger no earlier than round 29. Exact timing otherwise depends on the chosen duration and signals.
+
+Additional flat TOML settings (also saved as unused defaults for V1/baselines):
+
+| Key | Default |
+| --- | --- |
+| `adaptive_v2_min_probability` | 0.25 |
+| `adaptive_v2_max_probability` | 0.75 |
+| `adaptive_v2_min_rounds` | 2 |
+| `adaptive_v2_max_rounds` | 5 |
+
+Probabilities must be finite in (0,1]; durations must be positive integers; each minimum must not exceed its maximum. V2 uses the common `adaptive_*` trigger/cooldown settings but ignores V1's fixed `adaptive_exploration_probability` and `adaptive_exploration_rounds` when sizing its episodes. The basic dashboard uses the displayed defaults; custom bounds can be set in CLI TOML configs.
+
+V2 controller rows add `controller_version=2`, state-rounds remaining and an `episode` object containing its per-client ID, trigger round, signal margins, score, frozen probability/duration and pre-trigger recent validation mean. The final Exploring observation adds its endpoint loss/round; the final Cooldown observation adds its mean validation loss, sample count and endpoint round. These are descriptive observations across different horizons, not causal benefits, and never feed later sizing.
+
+V2 summaries add `controller_episodes`, including actual outside-pool choices, observed exploration/cooldown counts, and completion flags/status. An episode cut off by the end of a run is marked truncated; missing endpoints are not fabricated. V1 keeps its old summary/record fields. Existing configurations remain valid; resolved configs gain the four V2 defaults.
+
+The dashboard's expanded plot-data section includes controller probability, trigger margin, duration and reason. To compare versions, run V1, select its completed saved experiment, and click **Pin current run**. Run V2 with the same seed, rounds, clients, partition and other shared settings, then open it. The comparison uses all clients regardless of the plot filter and shows accuracy, validation loss, triggers, Exploring occupancy, outside choices, work, discovery counts and runtime. It checks shared settings, initial-model fingerprint, dataset class, code-source fingerprint, saved partitions and measured work budgets. Mismatched or missing evidence is explicitly flagged; imported older/serial runs can remain descriptive without verified matching.
+
+Only version-specific V2 sizing parameters, policy name and cache path are excluded from the shared-config comparison. Do not change a version's bounds based on held-out test results. One matched seed does not establish superiority; paired multi-seed experiments and validation-only tuning remain future evaluation work. Negative or adverse V2 results are acceptable. See the [methodological review](research/2026-11-30-adaptive-v2-controller-review.md) for limitations.
