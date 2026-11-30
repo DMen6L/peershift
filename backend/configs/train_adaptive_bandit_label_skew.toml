@@ -1,0 +1,22 @@
+# Small experimental learned-controller label-skew profile for serial/MPI.
+num_clients = 3
+rounds = 30
+local_steps = 2
+batch_size = 16
+train_per_client = 64
+validation_per_client = 16
+test_samples = 64
+hidden_size = 16
+policy = "adaptive_bandit"
+num_collaborators = 1
+similarity_metric = "sum_tensor_l2"
+aggregation_rule = "uniform_self_and_peers"
+k = 1
+partition = "label_skew"
+labels_per_client = 4
+
+# Experimental online local validation reward; no test or probe reward feedback.
+bandit_alpha = 0.1
+bandit_epsilon = 0.1
+bandit_ridge = 1.0
+utility_probe_interval = 0

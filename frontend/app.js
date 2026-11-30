@@ -128,7 +128,7 @@
     $('source-banner').className = `source-banner${run.demo ? ' demo' : ''}`;
     $('source-banner').innerHTML = run.demo ? '<strong>Illustrative demo · synthetic data</strong>Use this to explore the interface. These curves and triggers are not experimental findings.' : run.jobId ? '<strong>Local MPI experiment</strong>Plots show completed rounds from the local training service. Partial runs do not have final summaries.' : '<strong>Local result files loaded</strong>Read-only view. Files are processed in your browser and are not uploaded or changed.';
     const execution = run.demo ? 'Demonstration' : run.exchanges.length || s.discovery_sent_model_messages !== undefined || run.manifest.mpi_library ? 'MPI' : run.evaluations.length ? 'Learning run' : 'Selection run';
-    $('run-tags').innerHTML = [c.policy ?? 'policy not recorded', c.partition ?? 'partition not recorded', execution, `Seed ${c.seed ?? 'not recorded'}`].map(t => `<span>${escape(t)}</span>`).join('');
+    $('run-tags').innerHTML = [c.policy ?? 'policy not recorded', c.dataset ?? 'dataset not recorded', c.partition ?? 'partition not recorded', execution, `Seed ${c.seed ?? 'not recorded'}`].map(t => `<span>${escape(t)}</span>`).join('');
     for (const node of document.querySelectorAll('.scope-note')) node.textContent = client === null ? 'All clients · mean of available values' : `Client ${client}`;
     $('warnings').innerHTML = analysis.warnings.map(w => `<p>${escape(w)}</p>`).join('');
     const collaborators = c.policy === 'closest' ? c.num_collaborators ?? 1 : 1;
@@ -156,6 +156,8 @@
       ['Serial selected-payload estimate', D.finite(s.estimated_parameter_payload_bytes) ? `${number(s.estimated_parameter_payload_bytes / 1048576, 2)} MiB` : 'Not recorded'],
       ['Selected-payload retransmissions', number(s.selected_payload_retransmission_messages)],
       ['Reported runtime', D.finite(s.runtime_seconds) ? `${number(s.runtime_seconds, 3)} s` : 'Not recorded'],
+      ['Extra utility-probe validation passes', number(s.utility_probe_validation_evaluations)],
+      ['Learned controller updates', number(s.bandit_updates)],
       ['Mean immediate validation benefit', number(s.mean_aggregation_benefit, 5)]
     ];
     $('budgets').innerHTML = budgets.map(([key, value]) => `<dl class="budget-item"><dt>${escape(key)}</dt><dd>${escape(value)}</dd></dl>`).join('');
@@ -167,7 +169,7 @@
     const a = lookup(accuracy), l = lookup(loss), d = lookup(diversity);
     // Keep the DOM bounded; export includes the full aggregated series.
     $('data-tables').innerHTML = '<p class="chart-note">Latest 200 plotted rounds and 100 selection records. Export the report for all plotted values. Counts show how many clients contributed to the mean.</p>' + table('Plot values', ['Round', 'Test accuracy', 'Accuracy count', 'Validation loss', 'Loss count', 'Entropy'], rounds.slice(-200).map(r => [r, percent(a.get(r)?.value), a.get(r)?.count ?? 0, number(l.get(r)?.value, 5), l.get(r)?.count ?? 0, number(d.get(r)?.value, 5)])) + table('Recent selections', ['Round', 'Client', 'Selected peers', 'Branch'], analysis.selected.slice(-100).map(r => [r.round, r.client, D.peers(r).join(', '), r.selection_branch ?? 'Not recorded']));
-    $('data-tables').innerHTML += table('Recent controller decisions', ['Round', 'Client', 'State', 'Probability', 'V2 margin', 'V2 episode rounds', 'Reason'], analysis.controller.slice(-100).map(r => [r.round, r.client, r.state_for_selection, number(r.effective_exploration_probability, 3), number(r.episode?.trigger_margin_score, 3), r.episode?.planned_rounds ?? 'V1 / unavailable', r.reason ?? 'Not recorded']));
+    $('data-tables').innerHTML += table('Recent controller decisions', ['Round', 'Client', 'State', 'Outside probability', 'V2 margin', 'Episode rounds', 'Learned reward', 'Reason'], analysis.controller.slice(-100).map(r => [r.round, r.client, r.state_for_selection, number(r.bandit_outside_probability ?? r.effective_exploration_probability, 3), number(r.episode?.trigger_margin_score, 3), r.episode?.planned_rounds ?? (r.controller_version === 3 ? '1 / learned' : 'V1 / unavailable'), number(r.bandit_reward, 4), r.reason ?? 'Not recorded']));
     comparison();
     document.documentElement.dataset.ready = 'true';
   }

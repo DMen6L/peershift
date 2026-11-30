@@ -5,6 +5,8 @@ import math
 
 from .detector import peer_entropy
 
+ADAPTIVE_POLICIES = ('adaptive', 'adaptive_v2', 'adaptive_bandit')
+
 
 @dataclass(frozen=True)
 class AdaptiveSettings:
@@ -56,6 +58,9 @@ class AdaptiveController:
         self.next_round=0
         self._pending=None
 
+    def _joint_warning(self, concentrated, stagnant):
+        return concentrated and stagnant
+
     def begin_round(self, round_index):
         if type(round_index) is not int or round_index!=self.next_round or self._pending is not None:
             raise ValueError('Adaptive rounds require one ordered begin/observe pair')
@@ -85,7 +90,7 @@ class AdaptiveController:
             elif not ready:
                 self.warning_streak=0
                 reason='insufficient_history'
-            elif concentrated and stagnant:
+            elif self._joint_warning(concentrated, stagnant):
                 self.warning_streak+=1
                 reason='joint_warning_pending'
             else:
@@ -158,6 +163,10 @@ def controller_summary(records):
                     for record in records for transition in record['transitions']),
                 controller_rounds_by_state={state:states[state] for state in ('normal','exploring','cooldown')},
                 outside_pool_selections=sum(record['selection_branch']=='exploration' for record in records))
+    if any(record.get('controller_version') == 3 for record in records):
+        rewards = [row['bandit_reward'] for row in records if row.get('bandit_reward') is not None]
+        summary.update(controller_version=3, bandit_updates=len(rewards),
+                       mean_bandit_reward=sum(rewards)/len(rewards) if rewards else None)
     if any(record.get('controller_version') == 2 for record in records):
         episodes = {}
         for record in records:

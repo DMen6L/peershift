@@ -1,0 +1,32 @@
+{
+  "status": "PASS",
+  "verifier": "primary agent; independent final tester handoff unavailable because tester reached usage limit",
+  "jobs": 207,
+  "pairing_cells": 18,
+  "artifact_digests": 2637,
+  "shadow_ready": 16200,
+  "shadow_jobs": 63,
+  "selection_records": 63720,
+  "adaptive_v2_triggers": 177,
+  "adaptive_v2_outside": 395,
+  "adaptive_v2_active_jobs": 32,
+  "live_records": 38880,
+  "adaptive_triggers": 184,
+  "adaptive_outside": 232,
+  "adaptive_active_jobs": 32,
+  "full_pool_controls": 36,
+  "paired_deltas": 189,
+  "aggregate_cells": 69,
+  "heldout_metric_fields_consumed": false,
+  "first_trigger_shadow_parity": true,
+  "archive_sha256": "ede0428d00f74371f534d055f6c7fd2d21518921d8f224bdae88faf0b291cd5e",
+  "method": "Separate raw-data recomputation without importing the analysis implementation; parent-authored /tmp/peershift-second-round-audit.py",
+  "previous_independent_checks": {
+    "standard_backend_passed": 287,
+    "strict_learning_mpi_passed": 287,
+    "strict_skipped": 0,
+    "frontend_node_passed": 14,
+    "simulator_eligible_reproducible_selections": 1000,
+    "static_review": "PASS"
+  }
+}

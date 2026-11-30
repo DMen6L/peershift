@@ -83,3 +83,15 @@ The policy selector offers **Adaptive V1 · fixed episodes** (`adaptive`) and **
 Run V1, open its finished saved experiment, and click **Pin current run** below Findings. Run/open V2 with matching settings. The comparison always covers all clients, displays measured outcomes/work, and flags differing or unavailable provenance, partitions and budgets. Manual file imports may include `partitions.json` for matching evidence. The pin stays in browser memory until refresh; selecting another saved run does not mutate it. Incomplete runs and synthetic demos cannot be pinned.
 
 Comparison findings remain descriptive, even when settings match; multiple paired seeds are needed for a policy conclusion. Expanded controller data shows V2 sizing and trigger reasons. Exported reports include the pinned run's summary/config and matching warnings. See [the controller guide](../docs/ADAPTIVE_EXPLORATION.md#adaptive-v2-variable-episode-sizing).
+
+## Additional datasets
+
+The dataset selector now supports `mnist`, `fashion_mnist` (clothing), and `kmnist` (Kuzushiji characters). Each is a separate 28×28 grayscale ten-class task using the same MLP and ToTensor preprocessing. IID and label-skew allocation work for each task; equal numeric labels across different datasets do not have equal meanings. The service requires the selected dataset to be cached and never downloads it automatically.
+
+To populate all three caches explicitly (official HTTPS sources, torchvision resource checksums):
+
+```sh
+uv run --project backend --extra learning python -c "from peershift.training import TrainingConfig, load_datasets; [load_datasets(TrainingConfig(dataset=name), download=True) for name in ('mnist','fashion_mnist','kmnist')]"
+```
+
+CLI TOML configs use the same dataset keys. Fashion-MNIST and KMNIST use separate standard torchvision cache folders. The [First Round report](../docs/reports/FIRST_ROUND.md) records the initial comparative experiments and their limitations once collected.

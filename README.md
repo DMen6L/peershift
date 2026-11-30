@@ -14,7 +14,9 @@ The project focuses on three research questions:
 
 1. **Detection:** Can peer-selection history and stagnating validation performance identify harmful collaboration concentration?
 2. **Mitigation:** Can adaptive peer exploration improve model generalization compared with similarity-based selection and fixed exploration?
-3. **Systems cost:** How do network latency and bandwidth differences affect the effectiveness and overhead of peer exploration?
+3. **Reproducibility:** Can policies be compared fairly using saved configurations, paired seeds, and matched training/exchange budgets?
+
+Evaluation uses the single-host MPI simulator and focuses on learning outcomes, collaboration patterns, and local execution costs. **Network testing and validation, latency/bandwidth simulation, and multi-host validation are outside the project scope.** MPI remains the execution backend for separate client processes and real model messages. Existing application-level message/payload counts are descriptive run metadata. Earlier reports and research notes proposing network experiments do not add current completion requirements.
 
 ## Proposed Architecture
 
@@ -27,7 +29,7 @@ PeerShift introduces two additional components:
 
 The final implementation will evaluate these components within a decentralized training environment.
 
-**Required future execution model: MPI.** The distributed simulator must use `mpi4py`, with one MPI process (rank) per client and actual model-parameter messages between peers. Each rank owns its model, optimizer, data partition, and selection history, and performs receiver-side aggregation locally. The existing single-process simulator remains the correctness reference. Fixed-peer MPI transport and dense discovery with local closest-peer collaboration are implemented as fixtures; IID training with Top-K, random, fixed exploration and closest selection is integrated through `mpi-train`.
+**Required execution model: MPI.** The distributed simulator must use `mpi4py`, with one MPI process (rank) per client and actual model-parameter messages between peers. Each rank owns its model, optimizer, data partition, and selection history, and performs receiver-side aggregation locally. The existing single-process simulator remains the correctness reference. Fixed-peer MPI transport and dense discovery with local closest-peer collaboration are implemented as fixtures; IID training with Top-K, random, fixed exploration and closest selection is integrated through `mpi-train`.
 
 ## Technologies
 
@@ -36,12 +38,11 @@ The final implementation will evaluate these components within a decentralized t
 - MPI / mpi4py — Implemented IID training with all four baseline policies plus adaptive exploration and model transport
 - SONAR — Optional integration, only if compatible with the required MPI execution model
 - Docker Compose — Optional later packaging for MPI clients
-- Linux NetEm — Planned network latency and bandwidth simulation
 - Matplotlib / NetworkX — Experimental visualization
 
 ## Current Progress
 
-**Stage: IID and Controlled Non-IID Training with Serial/MPI Reference Parity**
+**Stage: single-host MPI learning, adaptive-policy experiments and intervention-utility diagnostics**
 
 Implemented:
 - Configurable deterministic selection simulation with rolling histories and JSONL logs
@@ -50,9 +51,9 @@ Implemented:
 - Normalized peer entropy calculation
 - Consecutive peer repetition measurement
 
-These functions provide the foundation for future collapse detection and adaptive peer-selection experiments.
+The learning and controller implementations build on these deterministic selection/metrics foundations.
 
-Single-process MNIST gossip learning is implemented for IID Top-K, random, and fixed-exploration experiments. MPI ranks can exchange models using fixed patterns or discover all frozen models and select closest collaborators locally. MPI ranks can train IID or controlled label-skew MNIST through `mpi-train`; rule-based adaptive exploration is now implemented; controlled research evaluation remains pending.
+Serial and MPI learners support MNIST, Fashion-MNIST and KMNIST, IID or controlled label-skew partitions, four baseline policies and adaptive V1/V2. Three comparative/diagnostic rounds are saved. Optional same-snapshot utility probes and an experimental learned binary selector are implemented; confirmatory learning evaluation and the final course report remain pending.
 
 ## Roadmap
 
@@ -70,10 +71,10 @@ See [the SONAR reimplementation guide](docs/SONAR_REIMPLEMENTATION_GUIDE.md) for
 - [x] Implement MPI model-transport demo with one process per client and real peer messages
 - [x] Integrate IID closest-peer training with MPI
 - [x] Extend MPI training to Top-K, random and fixed exploration
-- [ ] Evaluate optional framework integration compatible with MPI
-- [ ] Run multi-client training experiments
-- [ ] Simulate heterogeneous network conditions
-- [ ] Evaluate accuracy, collaboration diversity, and communication overhead
+- [ ] Evaluate optional framework integration compatible with MPI (optional; not a completion blocker)
+- [x] Run bounded multi-client training experiments and save paired results
+- [x] Collect pilot learning/diversity results and application-level communication measurements
+- [ ] Complete confirmatory learning evaluation and the final course report
 
 ## Evaluation Plan
 
@@ -84,8 +85,7 @@ Evaluation will include:
 - Model accuracy and validation loss
 - Peer entropy and collaboration repetition
 - Number of unique collaborators
-- Communication overhead and runtime
-- Performance under different network conditions
+- Local runtime and recorded application-level work/message counts
 
 Experiments will use reproducible configurations and consistent communication budgets.
 
@@ -99,7 +99,25 @@ Experiments will use reproducible configurations and consistent communication bu
 
 PeerShift is currently under active development. Initial implementations are prototypes intended to support subsequent distributed learning experiments.
 
-Run instructions are in [backend/README.md](backend/README.md). Selection simulation and minimal IID gossip learning are implemented; later milestones remain future work.
+Run instructions are in [backend/README.md](backend/README.md). Selection simulation, serial/MPI learning and experimental adaptive policies are implemented; broader scientific validation and final reporting remain pending.
+
+## What K means
+
+For Top-K, fixed exploration, adaptive V1/V2 and the learned binary selector, **K is the number of most-similar peers in the normal candidate pool**. The client samples **one actual collaborator** per round. Similarity is recomputed from the current model snapshots, so pool membership can change over time.
+
+With six clients, each client has five eligible peers:
+
+| K | Normal selection | Peers outside the pool |
+| --- | --- | --- |
+| 1 | The currently most-similar peer | 4 |
+| 2 | One of the two most-similar peers, uniformly | 3 |
+| 5 | One of all five eligible peers, uniformly | 0; outside-pool exploration is unavailable |
+
+V1/V2 normally use this pool and may temporarily explore outside it after their warning rule fires. The learned policy learns an inside/outside choice once ready. Uniform-random selection ignores K; `closest` uses the separate `num_collaborators` setting to select multiple actual peers.
+
+K changes the baseline as well as the exploration opportunity. K=1 can repeatedly expose a client to one similar collaborator, leaving more room for exploration to add useful information. K=2 already allows collaboration with two similar peers over successive rounds; an outside merge can instead disrupt useful specialization, particularly with label-skew data. These are plausible explanations, not established causes. Small pools also naturally create concentrated histories, so concentration alone does not establish harmful collapse.
+
+In [Third Round](docs/reports/THIRD_ROUND.md), the learned selector had lower mean local-validation loss than same-K Top-K on all three datasets at K=1 (6/9 seed pairs improved), and higher loss at K=2 (0/9 improved). This does not establish that K=1 or adaptive selection is universally best. An improvement over restrictive K=1 Top-K also does not prove an advantage over a well-chosen larger Top-K pool. Learning claims require strong baselines and fresh evaluation; current results are small validation-based diagnostics.
 
 ## Running PeerShift
 
@@ -131,7 +149,7 @@ The `mpi-collaborate` command runs independent ranks using multi-peer transfers,
 
 ## IID MPI training
 
-The `mpi-train` command connects actual MNIST local training to MPI discovery and receiver-local merging, with one client per process and identical initial weights. Profiles are available for closest, Top-K, random and fixed exploration, with both distance metrics and aggregation rules supported. See [MPI training instructions](docs/MPI_TRANSPORT.md#iid-training-across-mpi-ranks) and `backend/configs/train_mpi_closest.toml` for the small three-client run. Controlled label-skew data is implemented; rule-based adaptive exploration is available; learned controllers remain a separate research direction.
+The `mpi-train` command connects actual MNIST local training to MPI discovery and receiver-local merging, with one client per process and identical initial weights. Profiles are available for closest, Top-K, random and fixed exploration, with both distance metrics and aggregation rules supported. See [MPI training instructions](docs/MPI_TRANSPORT.md#iid-training-across-mpi-ranks) and `backend/configs/train_mpi_closest.toml` for the small three-client run. Controlled label-skew data is implemented; rule-based adaptive exploration is available; an experimental learned binary policy is also available; its benefit remains a research question.
 
 ## Controlled non-IID training
 
@@ -144,3 +162,13 @@ Use `partition="label_skew"` with `labels_per_client` to assign fixed-size class
 ## Adaptive controller versions
 
 The original `adaptive` policy remains selectable as V1. `adaptive_v2` shares its joint warning and state machine, with bounded probability/duration chosen once per episode from trigger margins. Both work in serial/MPI IID and label-skew training. The dashboard can pin a finished run and compare another run's results, checking settings, saved partitions, provenance and work budgets. V2 is an untuned rule-based variant; improvement over V1 remains an experimental question. See [version details and comparison instructions](docs/ADAPTIVE_EXPLORATION.md#adaptive-v2-variable-episode-sizing).
+
+## First Round experiments and datasets
+
+MNIST, Fashion-MNIST, and Kuzushiji-MNIST are supported by the same 28×28, ten-class MLP in serial/MPI training and the dashboard. Choose `mnist`, `fashion_mnist`, or `kmnist`; prepare caches explicitly using [the dataset setup instructions](frontend/README.md#additional-datasets). The bounded first comparative round is reproduced with `scripts/first_round.py`; its protocol and raw artifacts are saved under `backend/runs/first-round-2026-11-30/`. See [First Round](docs/reports/FIRST_ROUND.md) for results and comparison limits.
+
+The [Second Round diagnostic](docs/reports/SECOND_ROUND.md) varies client count and Top-K size across 207 short MPI runs with three fresh seeds. It compares controller warnings, V1/V2 interventions and local validation outcomes without changing the algorithms or ranking held-out test results. Saved plots and tables show strong sensitivity to the peer pool, with both benefits and harms from exploration; warnings are not validated harmful-collapse labels.
+
+## Intervention utility and experimental learned selection
+
+`utility_probe_interval` enables paired inside/outside merge diagnostics on frozen snapshots without changing the live trajectory. The optional `adaptive_bandit` policy learns a binary pool choice from actual local-validation rewards, with independent per-rank models/randomness and recorded probabilities. V1/V2 remain available. See [the implementation guide](docs/UTILITY_AND_LEARNED_SELECTION.md) and [Third Round](docs/reports/THIRD_ROUND.md) for the bounded comparison, costs and limitations. A learned selector is optional to the research deliverable and is not presumed superior.

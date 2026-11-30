@@ -45,8 +45,8 @@
             <label>Seed<input name="seed" type="number" min="0" max="2147483647" step="1" value="42" required></label>
             <label>Clients<input name="num_clients" type="number" min="2" max="6" step="1" value="3" required></label>
             <label>Rounds<input name="rounds" type="number" min="1" max="100" step="1" value="30" required></label>
-            <label>Dataset<select disabled aria-label="Dataset"><option>MNIST</option></select></label>
-            <label>Policy<select name="policy"><option value="adaptive">Adaptive V1 · fixed episodes</option><option value="adaptive_v2">Adaptive V2 · variable episodes</option><option value="top_k">Top-K</option><option value="random">Uniform random</option><option value="fixed_exploration">Fixed exploration</option><option value="closest">Closest collaborators</option></select></label>
+            <label>Dataset<select name="dataset" aria-label="Dataset"><option value="mnist">MNIST · digits</option><option value="fashion_mnist">Fashion-MNIST · clothing</option><option value="kmnist">Kuzushiji-MNIST · characters</option></select></label>
+            <label>Policy<select name="policy"><option value="adaptive">Adaptive V1 · fixed episodes</option><option value="adaptive_v2">Adaptive V2 · variable episodes</option><option value="adaptive_bandit">Experimental learned · binary bandit</option><option value="top_k">Top-K</option><option value="random">Uniform random</option><option value="fixed_exploration">Fixed exploration</option><option value="closest">Closest collaborators</option></select></label>
             <label>Top-K candidate pool<input name="k" type="number" min="1" max="2" step="1" value="1" required></label>
             <label>Actual collaborators<input name="num_collaborators" type="number" min="1" max="2" step="1" value="1" required disabled></label>
             <label>Distribution<select name="partition"><option value="iid">IID</option><option value="label_skew">Non-IID · label-skew</option></select></label>

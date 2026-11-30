@@ -1,0 +1,79 @@
+{
+  "status": "PASS",
+  "independent_tester": true,
+  "standard_backend_passed": 305,
+  "strict_learning_mpi_passed": 305,
+  "strict_skipped": 0,
+  "frontend_node_passed": 14,
+  "added_tester_regressions": 2,
+  "simulator_separate_process_reproducible_eligible_selections": 1000,
+  "overwrite_rejected": true,
+  "probe_neutrality": "exact live models/optimizer/next batches/controller/selection/evaluation/RNG",
+  "reference_parity": "real MPI/serial/repeat, IID and label_skew",
+  "learned_rewards": "actual chosen merge only; test-mutation independence; forced rounds no updates; probabilities checked",
+  "protocol_static_review": "PASS;72 jobs; no blocking count, pairing or methodological defect",
+  "manual_learning_cli": [
+    {
+      "command": "train",
+      "output": "/var/folders/md/7qw5v3ys32n9r4_6f4z34wfr0000gn/T/peershift-bandit-train-p4wpfzmh",
+      "returncode": 0,
+      "controller_version": 3,
+      "updates": 13
+    },
+    {
+      "command": "mpi-train",
+      "output": "/var/folders/md/7qw5v3ys32n9r4_6f4z34wfr0000gn/T/peershift-bandit-mpi-train-rwqcrci4",
+      "returncode": 0,
+      "controller_version": 3,
+      "updates": 13
+    }
+  ],
+  "final_numeric_audit": {
+    "status": "PASS",
+    "independent_tester": true,
+    "command": "backend/.venv/bin/python /tmp/third_round_audit.py",
+    "jobs": 72,
+    "aggregate_cells": 24,
+    "paired_deltas": 54,
+    "utility_checks": 2160,
+    "extra_validation_evaluations": 4320,
+    "top_k_probe_checks": 540,
+    "bandit_rows_checked": 6480,
+    "pairing_cells": 9,
+    "legacy_policies": 3,
+    "legacy_rank_tensor_sets": 18,
+    "artifact_hashes": 1062,
+    "archive_bytes": 54108837,
+    "archive_sha256": "422472271b7488921ce469bf130285da511e36f360381fa1ab0a19e6dd21fdd8",
+    "heldout_metric_fields_ranked": false
+  },
+  "commands": [
+    {
+      "command": "uv run --project backend pytest backend/tests",
+      "passed": 305,
+      "seconds": 143.37
+    },
+    {
+      "command": "uv run --project backend --extra learning --extra mpi pytest backend/tests --require-learning --require-mpi",
+      "passed": 305,
+      "skipped": 0,
+      "seconds": 146.28
+    },
+    {
+      "command": "/Users/diimensxl/.cache/uv/archive-v0/BM3rkcsapNHYU1eD/nodejs_wheel/bin/node --test frontend/tests/data.test.cjs",
+      "passed": 14,
+      "milliseconds": 90.896292
+    },
+    {
+      "command": "uv run --project backend peershift simulate --config backend/configs/default.toml --output /tmp/peershift-bandit-tester.8gCJ4E/a",
+      "exit_code": 0
+    },
+    {
+      "command": "backend/.venv/bin/python -m peershift simulate --config backend/configs/default.toml --output /tmp/peershift-bandit-tester.8gCJ4E/b",
+      "exit_code": 0
+    }
+  ],
+  "code_source_sha256": "259ec4defaf642b28f624895081aa65f1999d3560c435c78a1c95e56b6961dab",
+  "protocol_sha256": "9e423d4e705c09231dde3cc74d9d7d43a2759007750bad6da78c4df88ec10c87",
+  "audit_sha256": "08691f51306d46dc22523c24dace7c4810bfb586e6aa4d768cee7df9ba4a9738"
+}
