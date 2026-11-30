@@ -3,7 +3,7 @@
   'use strict';
   const LOGS = ['selections', 'evaluations', 'controller', 'aggregation', 'exchanges'];
   const FILES = ['config.toml', 'summary.json', 'manifest.json', 'partitions.json', ...LOGS.map(x => `${x}.jsonl`)];
-  const adaptivePolicy = policy => ['adaptive', 'adaptive_v2'].includes(policy);
+  const adaptivePolicy = policy => ['adaptive', 'adaptive_v2', 'adaptive_bandit'].includes(policy);
   const finite = x => typeof x === 'number' && Number.isFinite(x);
   const mean = values => values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
   const peers = row => row.selected_peers ?? (Number.isInteger(row.selected_peer) ? [row.selected_peer] : []);
@@ -159,7 +159,7 @@
     if (controller.length && !transitionsKnown) warnings.push('Controller transitions are missing from some records. The exploration trigger count is unavailable.');
     if (adaptivePolicy(c.policy) && (c.k ?? 2) >= c.num_clients - 1) warnings.push('No peers exist outside Top-K. Adaptive exploration cannot change the candidate pool.');
     if (adaptivePolicy(c.policy)) {
-      const earliest = Math.max(c.adaptive_history_window ?? 10, c.adaptive_loss_window ?? 6, c.adaptive_warmup_rounds ?? 10) + (c.adaptive_patience ?? 3) - 1;
+      const earliest = Math.max(c.adaptive_history_window ?? 10, c.adaptive_loss_window ?? 6, c.adaptive_warmup_rounds ?? 10) + (c.policy === 'adaptive_bandit' ? 0 : (c.adaptive_patience ?? 3) - 1);
       if (c.rounds <= earliest) warnings.push(`This configuration ends before the earliest possible adaptive trigger (round ${earliest}, counted from zero).`);
     }
     const verdicts = [{ title: complete ? 'Selection records complete' : 'Partial experiment', tone: complete ? 'good' : 'warn',
@@ -170,7 +170,7 @@
         text: `Initial to latest observed round ${lastRound}, across ${width} client${width === 1 ? '' : 's'}. This describes training progress; it does not isolate the effect of exploration.` });
     } else verdicts.push({ title: 'Learning conclusion unavailable', tone: 'neutral', text: 'Matched initial and latest test evaluations for every displayed client are needed. Selection-only runs contain no learning evidence.' });
     if (controller.length) verdicts.push({ title: triggers === null ? 'Exploration trigger count unavailable' : `${triggers} exploration trigger${triggers === 1 ? '' : 's'}`, tone: 'neutral',
-      text: `${states.exploring} recorded client-rounds in Exploring; ${outside === null ? 'actual outside-pool choice count unavailable' : `${outside} actual outside-pool choices in the selection records`}. A trigger indicates the configured warning rule fired, not proven harmful collapse.` });
+      text: `${states.exploring} recorded client-rounds in Exploring; ${outside === null ? 'actual outside-pool choice count unavailable' : `${outside} actual outside-pool choices in the selection records`}. ${c.policy === 'adaptive_bandit' ? 'A learned outside action begins exploration; it does not require the joint warning and does not prove harmful collapse.' : 'A trigger indicates the configured warning rule fired, not proven harmful collapse.'}` });
     verdicts.push({ title: 'Policy advantage remains untested', tone: 'neutral', text: 'A single run cannot establish that adaptive exploration beats a baseline. That needs matched configurations and multiple paired seeds.' });
     return { selected, evaluations, controller, aggregation, matrix, expected, complete, finalAccuracy,
       initialAccuracy, lastRound, triggers, outside, states, warnings, verdicts,
@@ -185,7 +185,7 @@
   }
 
   function compareRuns(left, right) {
-    const ignored = key => key === 'policy' || key === 'data_dir' || key.startsWith('adaptive_v2_');
+    const ignored = key => key === 'policy' || key === 'data_dir' || key.startsWith('adaptive_v2_') || key.startsWith('bandit_');
     const keys = [...new Set([...Object.keys(left.config), ...Object.keys(right.config)])].filter(k => !ignored(k));
     const differences = keys.filter(key => left.config[key] !== right.config[key]);
     const warnings = [];

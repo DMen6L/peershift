@@ -24,7 +24,8 @@ from .partitioning import training_labels, validate_client_labels
 from .mpi_transport import MPITransport
 from .selection import closest_select, select_peer
 from .training import (TrainingConfig, load_datasets, training_partitions,
-                       make_client, _benefit_summary)
+                       make_client, _benefit_summary, observe_controller)
+from .utility import UtilityProbe
 
 
 def run_mpi_training(config_path, output, datasets=None, download=False):
@@ -83,6 +84,7 @@ def run_mpi_training(config_path, output, datasets=None, download=False):
         if len(set(world.allgather(fingerprint))) != 1:
             raise ValueError('Initial model weights differ across ranks')
         client = make_client(config, train, partitions['clients'][rank], initial, rank)
+        probe = UtilityProbe(config, rank, client.validation) if config.utility_probe_interval else None
         selection_rng = random.Random(f'{config.seed}:client:{rank}')
         exploration_rng = random.Random(f'{config.seed}:exploration:{rank}')
         grouped = config.policy == 'closest'
@@ -116,6 +118,8 @@ def run_mpi_training(config_path, output, datasets=None, download=False):
                            for name in ('evaluations', 'selections', 'aggregation', 'exchanges')}
                 if config.policy in ADAPTIVE_POLICIES:
                     streams['controller']=stack.enter_context((output/'controller.jsonl').open('w'))
+                if probe:
+                    streams['utility']=stack.enter_context((output/'utility.jsonl').open('w'))
             def evaluation(round_index):
                 val, _ = evaluate(client.model, client.validation)
                 loss, accuracy = evaluate(client.model, test_loader)
@@ -167,6 +171,7 @@ def run_mpi_training(config_path, output, datasets=None, download=False):
                                  entropy_before_selection=peer_entropy(client.history, size-1),
                                  repetition_rate_before_selection=repetition_rate(client.history),
                                  unique_peers_before_selection=len(set(client.history)))
+                utility = probe.measure(round_index, states, scores) if probe else None
                 aggregate_peers(client.model, own, [states[peer] for peer in selected],
                                 rule=config.aggregation_rule, own_weight=config.own_weight)
                 self_weight, peer_weights = aggregation_weights(len(selected), config.aggregation_rule, config.own_weight)
@@ -226,9 +231,14 @@ def run_mpi_training(config_path, output, datasets=None, download=False):
                                training_alignment_calls=1, round_completion_calls=1,
                                round_timing_collective_calls=1)
                 record=dict(selection=selection,evaluation=after,aggregation=diagnostic,exchange=metrics)
+                if probe:
+                    metrics.update(utility_probe_seconds=utility['runtime_seconds'] if utility else 0.,
+                                   utility_probe_validation_evaluations=utility['extra_validation_evaluations'] if utility else 0)
+                    record['utility'] = utility
+                    probe.observe(round_index, selected[0], after['validation_loss'])
                 if adaptive is not None:
                     metrics.update(controller_selection_fields(adaptive))
-                    controller_record=client.controller.observe_round(round_index,selected[0],after['validation_loss'])
+                    controller_record=observe_controller(client.controller,round_index,selected[0],after['validation_loss'],before)
                     controller_record.update(selection_branch=branch,fallback_reason=fallback)
                     record['controller']=controller_record
                 encoded = json.dumps(record, sort_keys=True)
@@ -249,6 +259,8 @@ def run_mpi_training(config_path, output, datasets=None, download=False):
                         if config.policy in ADAPTIVE_POLICIES:
                             streams['controller'].write(json.dumps(record['controller'])+'\n')
                             controller_records.append(record['controller'])
+                        if probe and record.get('utility') is not None:
+                            streams['utility'].write(json.dumps(record['utility'])+'\n')
                         benefits.append(record['aggregation']['aggregation_benefit'])
                         round_records.append(record['exchange'])
                         final_evaluations.append(record['evaluation'])
@@ -301,6 +313,10 @@ def run_mpi_training(config_path, output, datasets=None, download=False):
                            final_mean_test_loss=sum(row['test_loss'] for row in final_evaluations)/size,
                            **totals, **_benefit_summary(benefits))
             if config.policy in ADAPTIVE_POLICIES:summary.update(controller_summary(controller_records))
+            if probe:
+                summary.update(utility_probe_validation_evaluations=sum(row['utility_probe_validation_evaluations'] for row in exchanges),
+                               utility_probe_seconds=sum(row['utility_probe_seconds'] for row in exchanges),
+                               utility_probe_extra_model_messages=0)
             if 'partition_info' in partitions:
                 summary['partition_info'] = partitions['partition_info']
             partition_line = f'Data partition: {config.partition}'

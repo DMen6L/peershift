@@ -69,7 +69,7 @@ def manager(tmp_path, monkeypatch):
     # Lifecycle tests execute real child processes without requiring MNIST/MPI.
     monkeypatch.setattr(web, 'configuration', lambda settings: web.DEFAULTS | dict(local_steps=2) | settings)
     instance = web.JobManager(tmp_path/'jobs', grace=.1)
-    monkeypatch.setattr(instance, 'prerequisites', lambda: [])
+    monkeypatch.setattr(instance, 'prerequisites', lambda dataset="mnist": [])
     yield instance
     instance.close()
 
@@ -192,7 +192,7 @@ def test_six_rank_launcher_matches_serial_learning(tmp_path, monkeypatch):
     def data(seed, size):
         return TensorDataset(torch.rand(size, 1, 28, 28, generator=torch.Generator().manual_seed(seed)), torch.arange(size)%10)
     manager = web.JobManager(tmp_path/'jobs')
-    monkeypatch.setattr(manager, 'prerequisites', lambda: [])
+    monkeypatch.setattr(manager, 'prerequisites', lambda dataset="mnist": [])
     script = '''
 import sys, torch
 from torch.utils.data import TensorDataset

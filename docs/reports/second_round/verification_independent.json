@@ -1,0 +1,16 @@
+{
+  "status": "PASS",
+  "verifier": "reused independent tester",
+  "command": "backend/.venv/bin/python /tmp/second_round_audit.py",
+  "jobs": 207,
+  "aggregate_cells": 69,
+  "paired_deltas": 189,
+  "shadow_jobs": 63,
+  "shadow_ready_decisions": 16200,
+  "live_controller_records": 38880,
+  "full_pool_exact_controls": 36,
+  "cross_k_data_init_cells": 18,
+  "archive_sha256": "ede0428d00f74371f534d055f6c7fd2d21518921d8f224bdae88faf0b291cd5e",
+  "heldout_metric_fields_ranked": false,
+  "note": "Final handoff completed after the earlier usage-limit interruption; main-agent verification.json remains retained separately."
+}

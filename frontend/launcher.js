@@ -17,7 +17,7 @@
     if (clearErrors) for (const input of form.querySelectorAll('input')) input.setCustomValidity('');
     const notes = ['Each client is an independent MPI rank. K is a candidate pool, not the number of collaborators.'];
     if (globalThis.PeerShiftData.adaptivePolicy(policy) && Number(field('k').value) >= n - 1) notes.push('No peers exist outside Top-K; exploration will stay disabled.');
-    if (globalThis.PeerShiftData.adaptivePolicy(policy) && Number(field('rounds').value) < 13) notes.push('Default adaptive settings cannot trigger before round 12 (zero-based).');
+    if (globalThis.PeerShiftData.adaptivePolicy(policy) && Number(field('rounds').value) < (policy === 'adaptive_bandit' ? 11 : 13)) notes.push(policy === 'adaptive_bandit' ? 'Learned decisions need ten completed observations with the default settings.' : 'Default adaptive settings cannot trigger before round 12 (zero-based).');
     if (field('partition').value === 'label_skew' && Number(field('labels_per_client').value) * n < 10) notes.push('This allocation cannot cover all ten digit classes globally.');
     $('form-explanation').textContent = notes.join(' ');
     $('launch-fields').disabled = !connected || busy || jobs.some(j => active(j.status));
@@ -79,7 +79,7 @@
     if (!form.reportValidity() || busy) return;
     $('launch-error').hidden = true;
     const settings = {};
-    for (const name of ['seed', 'num_clients', 'rounds', 'policy', 'k', 'partition', 'labels_per_client', 'num_collaborators']) {
+    for (const name of ['seed', 'num_clients', 'rounds', 'policy', 'k', 'partition', 'labels_per_client', 'num_collaborators', 'dataset']) {
       const input = field(name);
       if (!input.disabled) settings[name] = input.type === 'number' ? Number(input.value) : input.value;
     }

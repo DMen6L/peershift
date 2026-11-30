@@ -2,9 +2,7 @@
 from dataclasses import dataclass, fields
 import math
 
-from .adaptive import AdaptiveController
-
-ADAPTIVE_POLICIES = ('adaptive', 'adaptive_v2')
+from .adaptive import AdaptiveController, ADAPTIVE_POLICIES
 
 
 @dataclass(frozen=True)

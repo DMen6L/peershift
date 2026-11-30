@@ -19,12 +19,13 @@ from urllib.parse import urlsplit
 import uuid
 
 from .dashboard_results import snapshot
+from .datasets import DATASETS, cached
 
 REPO = Path(__file__).resolve().parents[3]
 ACTIVE = ('pending', 'running')
-FIELDS = {'seed', 'num_clients', 'rounds', 'policy', 'k', 'partition', 'labels_per_client', 'num_collaborators'}
+FIELDS = {'seed', 'num_clients', 'rounds', 'policy', 'k', 'partition', 'labels_per_client', 'num_collaborators', 'dataset'}
 DEFAULTS = dict(seed=42, num_clients=3, rounds=30, policy='adaptive', k=1,
-                partition='iid', labels_per_client=4, num_collaborators=1)
+                partition='iid', labels_per_client=4, num_collaborators=1, dataset='mnist')
 
 
 class RequestError(ValueError):
@@ -42,10 +43,12 @@ def configuration(settings):
                            ('k', 1, 5), ('labels_per_client', 1, 10), ('num_collaborators', 1, 5)):
         if type(data[key]) is not int or not low <= data[key] <= high:
             errors[key] = f'Must be an integer from {low} to {high}'
-    if data['policy'] not in ('top_k', 'random', 'fixed_exploration', 'closest', 'adaptive', 'adaptive_v2'):
+    if data['policy'] not in ('top_k', 'random', 'fixed_exploration', 'closest', 'adaptive', 'adaptive_v2', 'adaptive_bandit'):
         errors['policy'] = 'Choose an existing policy'
     if data['partition'] not in ('iid', 'label_skew'):
         errors['partition'] = 'Choose IID or label-skew'
+    if not isinstance(data['dataset'], str) or data['dataset'] not in DATASETS:
+        errors['dataset'] = 'Choose MNIST, Fashion-MNIST, or Kuzushiji-MNIST'
     if not errors:
         if data['policy'] not in ('closest', 'random') and data['k'] >= data['num_clients']:
             errors['k'] = 'K must be less than the number of clients'
@@ -105,16 +108,14 @@ class JobManager:
         temp.write_text(json.dumps(job))
         temp.replace(path)
 
-    def prerequisites(self):
+    def prerequisites(self, dataset='mnist'):
         errors = []
         if not shutil.which('mpiexec'):
             errors.append('Install an MPI runtime with mpiexec on PATH.')
         if any(find_spec(name) is None for name in ('torch', 'torchvision', 'mpi4py', 'numpy')):
             errors.append('Run uv sync --project backend --extra learning --extra mpi and start this server in that environment.')
-        raw = REPO/'backend/data/MNIST/raw'
-        names = ('train-images-idx3-ubyte', 'train-labels-idx1-ubyte', 't10k-images-idx3-ubyte', 't10k-labels-idx1-ubyte')
-        if not all((raw/name).is_file() for name in names):
-            errors.append('MNIST is not cached in backend/data. Download it using the frontend README setup command, then retry.')
+        if not cached(dataset, REPO/'backend/data'):
+            errors.append(f'{DATASETS.get(dataset, dataset)} is not cached in backend/data. Download it using the frontend README setup command, then retry.')
         return errors
 
     def list(self):
@@ -123,7 +124,7 @@ class JobManager:
 
     def create(self, settings):
         config = configuration(settings)
-        errors = self.prerequisites()
+        errors = self.prerequisites(config['dataset'])
         if errors:
             raise RequestError(' '.join(errors), 503)
         with self.lock:
@@ -173,6 +174,7 @@ class JobManager:
 
     def _run(self, identifier):
         process = None
+        group_stopped = False
         job = self.jobs[identifier]
         stop = self.stops[identifier]
         try:
@@ -191,9 +193,11 @@ class JobManager:
                 while process.poll() is None:
                     if stop.wait(.1):
                         self._terminate(process)
+                        group_stopped = True
                         break
                     if time.monotonic()-start >= self.timeout:
                         self._terminate(process)
+                        group_stopped = True
                         with self.lock:
                             job.update(status='failed', error='Experiment exceeded the 15-minute dashboard timeout')
                         break
@@ -211,8 +215,12 @@ class JobManager:
             with self.lock:
                 job.update(status='failed', error=str(error))
         finally:
-            if process is not None:
-                self._terminate(process)
+            if process is not None and not group_stopped:
+                try:
+                    self._terminate(process)
+                except Exception as error:
+                    with self.lock:
+                        job.update(status='failed', error=f'Process cleanup failed: {error}')
             with self.lock:
                 self.processes.pop(identifier, None)
                 job['finished'] = time.time()
@@ -286,7 +294,8 @@ class DashboardHandler(SimpleHTTPRequestHandler):
             self._trusted()
             path = urlsplit(self.path).path
             if path == '/api/session':
-                self._json(dict(token=self.server.token, defaults=DEFAULTS, prerequisites=self.server.manager.prerequisites()))
+                self._json(dict(token=self.server.token, defaults=DEFAULTS, prerequisites=self.server.manager.prerequisites(),
+                    dataset_cache={name: cached(name, REPO/'backend/data') for name in DATASETS}))
             elif path == '/api/runs':
                 self._json({'jobs': self.server.manager.list()})
             elif re.fullmatch(r'/api/runs/[0-9a-f]{32}', path):

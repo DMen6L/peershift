@@ -1,0 +1,827 @@
+{
+  "title": "Third Round \u2014 immediate intervention utility and experimental binary LinUCB",
+  "created_utc": "2026-11-30T17:49:16Z",
+  "seeds": [
+    606,
+    707,
+    808
+  ],
+  "policies": [
+    "top_k",
+    "adaptive",
+    "adaptive_v2",
+    "adaptive_bandit"
+  ],
+  "datasets": {
+    "mnist": {
+      "train_size": 60000,
+      "test_size": 10000,
+      "input_shape": [
+        1,
+        28,
+        28
+      ],
+      "labels": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "dataset_class": "torchvision.datasets.mnist.MNIST",
+      "raw_sha256": {
+        "train-images-idx3-ubyte": "ba891046e6505d7aadcbbe25680a0738ad16aec93bde7f9b65e87a2fc25776db",
+        "train-labels-idx1-ubyte": "65a50cbbf4e906d70832878ad85ccda5333a97f0f4c3dd2ef09a8a9eef7101c5",
+        "t10k-images-idx3-ubyte": "0fa7898d509279e482958e8ce81c8e77db3f2f8254e26661ceb7762c4d494ce7",
+        "t10k-labels-idx1-ubyte": "ff7bcfd416de33731a308c3f266cc351222c34898ecbeaf847f06e48f7ec33f2"
+      }
+    },
+    "fashion_mnist": {
+      "train_size": 60000,
+      "test_size": 10000,
+      "input_shape": [
+        1,
+        28,
+        28
+      ],
+      "labels": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "dataset_class": "torchvision.datasets.mnist.FashionMNIST",
+      "raw_sha256": {
+        "train-images-idx3-ubyte": "c59f468a2f672dc815687fe0f83887768d799fd8a3f3276145d20f83aa44d888",
+        "train-labels-idx1-ubyte": "bad3541b69d912435c50bb6ba87bec294ff4f6a2e1246121d8633921760443d9",
+        "t10k-images-idx3-ubyte": "5b4141f0afbad91edebe8549f8fcffe087ea10ca49f1dbef5c9a5cd8815ce37b",
+        "t10k-labels-idx1-ubyte": "0402a96d92fd2663957122ceb108a494c5af83dab82d92729df917d7dec38c34"
+      }
+    },
+    "kmnist": {
+      "train_size": 60000,
+      "test_size": 10000,
+      "input_shape": [
+        1,
+        28,
+        28
+      ],
+      "labels": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "dataset_class": "torchvision.datasets.mnist.KMNIST",
+      "raw_sha256": {
+        "train-images-idx3-ubyte": "7112ba9ec422d98de4885262d4a4dff14cc4fefb81c11ace8bf563a8255df5c3",
+        "train-labels-idx1-ubyte": "2a16eeae62da984b8bd24fa32e31d47291f01dac3fe84d5594f304f71e7d374b",
+        "t10k-images-idx3-ubyte": "76fbd229ce87db80dd281af5e6670de4ad0e42fb30a7bd643972994c47c1f42e",
+        "t10k-labels-idx1-ubyte": "a11dc742be8e781a40a92f53d6a4957e7b7d36df2faa097659131ebfd8fd60c6"
+      }
+    }
+  },
+  "cases": [
+    [
+      6,
+      1
+    ],
+    [
+      6,
+      2
+    ]
+  ],
+  "job_count": 72,
+  "order": [
+    {
+      "id": "mnist--seed-808--n6--k1--top_k",
+      "dataset": "mnist",
+      "seed": 808,
+      "num_clients": 6,
+      "k": 1,
+      "policy": "top_k",
+      "submitted_sha256": "5971ae7cfa3dd983f033fa227d585ddb86d0f585164bf46dcb7b13961f6a4f2e"
+    },
+    {
+      "id": "kmnist--seed-808--n6--k1--adaptive_bandit",
+      "dataset": "kmnist",
+      "seed": 808,
+      "num_clients": 6,
+      "k": 1,
+      "policy": "adaptive_bandit",
+      "submitted_sha256": "947d9d8793c64d8eccde854b2826bbe6ca36a4c6468e1e2f34329a989326e3ce"
+    },
+    {
+      "id": "mnist--seed-808--n6--k1--adaptive_bandit",
+      "dataset": "mnist",
+      "seed": 808,
+      "num_clients": 6,
+      "k": 1,
+      "policy": "adaptive_bandit",
+      "submitted_sha256": "dc8a8474d9d8b3c28c2ab544d19759f95fbdfc63670be0bd45ab3286085eb183"
+    },
+    {
+      "id": "kmnist--seed-707--n6--k2--adaptive_v2",
+      "dataset": "kmnist",
+      "seed": 707,
+      "num_clients": 6,
+      "k": 2,
+      "policy": "adaptive_v2",
+      "submitted_sha256": "902d4c21a187320823e216bdcf93993d85f40152a91b277eead45d9ba01841a9"
+    },
+    {
+      "id": "mnist--seed-606--n6--k1--top_k",
+      "dataset": "mnist",
+      "seed": 606,
+      "num_clients": 6,
+      "k": 1,
+      "policy": "top_k",
+      "submitted_sha256": "3799c477b2f629947403cce50ee7b5374ff8017dbecbf83444fde4d090d88418"
+    },
+    {
+      "id": "mnist--seed-707--n6--k2--adaptive_v2",
+      "dataset": "mnist",
+      "seed": 707,
+      "num_clients": 6,
+      "k": 2,
+      "policy": "adaptive_v2",
+      "submitted_sha256": "e453495b7b254c341fdcc338b05d17df5c21d7da212d78d993b250957d354330"
+    },
+    {
+      "id": "fashion_mnist--seed-707--n6--k2--adaptive_bandit",
+      "dataset": "fashion_mnist",
+      "seed": 707,
+      "num_clients": 6,
+      "k": 2,
+      "policy": "adaptive_bandit",
+      "submitted_sha256": "79215d72eb05db4de0a60475a67f5f1280dc71f118051bbccb2069b072d38ed3"
+    },
+    {
+      "id": "mnist--seed-707--n6--k1--adaptive",
+      "dataset": "mnist",
+      "seed": 707,
+      "num_clients": 6,
+      "k": 1,
+      "policy": "adaptive",
+      "submitted_sha256": "17200f5f7f25da3520bf9bf803f8c42b96c2e47243a94499ac184e72d60f2bf0"
+    },
+    {
+      "id": "kmnist--seed-606--n6--k2--adaptive",
+      "dataset": "kmnist",
+      "seed": 606,
+      "num_clients": 6,
+      "k": 2,
+      "policy": "adaptive",
+      "submitted_sha256": "f1a0fab1552f953c1d1b7a88dbd5a6fe59db5dd52efc722d93e86ec42832babb"
+    },
+    {
+      "id": "mnist--seed-707--n6--k2--adaptive_bandit",
+      "dataset": "mnist",
+      "seed": 707,
+      "num_clients": 6,
+      "k": 2,
+      "policy": "adaptive_bandit",
+      "submitted_sha256": "a8d6355514abd20c68bde52a944a41584079a28a79352a821131f1cc38521579"
+    },
+    {
+      "id": "kmnist--seed-707--n6--k1--adaptive_v2",
+      "dataset": "kmnist",
+      "seed": 707,
+      "num_clients": 6,
+      "k": 1,
+      "policy": "adaptive_v2",
+      "submitted_sha256": "64d51b40f7d9351f7351bbcee4ca9a8befabe13e60a4137b8a3fd4d11c1f75db"
+    },
+    {
+      "id": "fashion_mnist--seed-808--n6--k2--adaptive_bandit",
+      "dataset": "fashion_mnist",
+      "seed": 808,
+      "num_clients": 6,
+      "k": 2,
+      "policy": "adaptive_bandit",
+      "submitted_sha256": "988e7925baf30c189d9dc7075371e13dca7fc5a2fa94662070dea064247a461f"
+    },
+    {
+      "id": "kmnist--seed-606--n6--k1--adaptive",
+      "dataset": "kmnist",
+      "seed": 606,
+      "num_clients": 6,
+      "k": 1,
+      "policy": "adaptive",
+      "submitted_sha256": "6b39e9b510a989025175b68244ba76959afb56046b5785d60408d1e38a479258"
+    },
+    {
+      "id": "kmnist--seed-606--n6--k2--adaptive_bandit",
+      "dataset": "kmnist",
+      "seed": 606,
+      "num_clients": 6,
+      "k": 2,
+      "policy": "adaptive_bandit",
+      "submitted_sha256": "8210931b2e33aa7b82231a908da1564dc081a57bcc9a4b68fa91fd9ef62ba301"
+    },
+    {
+      "id": "mnist--seed-808--n6--k2--top_k",
+      "dataset": "mnist",
+      "seed": 808,
+      "num_clients": 6,
+      "k": 2,
+      "policy": "top_k",
+      "submitted_sha256": "c0ece1e84ba9cfdb12858b19847a5c18eb10f0ce6644cf5448e22bd6d7c9f1be"
+    },
+    {
+      "id": "fashion_mnist--seed-606--n6--k2--adaptive",
+      "dataset": "fashion_mnist",
+      "seed": 606,
+      "num_clients": 6,
+      "k": 2,
+      "policy": "adaptive",
+      "submitted_sha256": "84fe52c5d945ea94626cb5acc5efb35ff82a7170badb577a5486a7fa45fad949"
+    },
+    {
+      "id": "fashion_mnist--seed-606--n6--k2--adaptive_v2",
+      "dataset": "fashion_mnist",
+      "seed": 606,
+      "num_clients": 6,
+      "k": 2,
+      "policy": "adaptive_v2",
+      "submitted_sha256": "ce5fce2842d1c85026917c41e6259389032e26a220a0858aed4055372122280e"
+    },
+    {
+      "id": "kmnist--seed-808--n6--k2--adaptive_bandit",
+      "dataset": "kmnist",
+      "seed": 808,
+      "num_clients": 6,
+      "k": 2,
+      "policy": "adaptive_bandit",
+      "submitted_sha256": "0b19fd1ad15e3cc49ef3001dea03a026e75217bb0cba7fb0d5af766ab240d6c4"
+    },
+    {
+      "id": "mnist--seed-808--n6--k1--adaptive_v2",
+      "dataset": "mnist",
+      "seed": 808,
+      "num_clients": 6,
+      "k": 1,
+      "policy": "adaptive_v2",
+      "submitted_sha256": "45b8390e87975eb36453ed41417b2e5272731946f62aa6758166c31e486014c9"
+    },
+    {
+      "id": "mnist--seed-606--n6--k1--adaptive_v2",
+      "dataset": "mnist",
+      "seed": 606,
+      "num_clients": 6,
+      "k": 1,
+      "policy": "adaptive_v2",
+      "submitted_sha256": "f937ee1f06776fa502039731b3b210ed16581dbc870ce0b2b79bf7dc4c309c1a"
+    },
+    {
+      "id": "kmnist--seed-808--n6--k1--adaptive_v2",
+      "dataset": "kmnist",
+      "seed": 808,
+      "num_clients": 6,
+      "k": 1,
+      "policy": "adaptive_v2",
+      "submitted_sha256": "5ab1fac5bcd91e1bc3c596e83c56ce723cf9de29e72113aea267f675d34f46bc"
+    },
+    {
+      "id": "kmnist--seed-606--n6--k1--adaptive_bandit",
+      "dataset": "kmnist",
+      "seed": 606,
+      "num_clients": 6,
+      "k": 1,
+      "policy": "adaptive_bandit",
+      "submitted_sha256": "cb3d85d63dc1956f34ad171de886592bf6cc4e3cad90369344c6bf3a4a94b284"
+    },
+    {
+      "id": "kmnist--seed-808--n6--k2--adaptive",
+      "dataset": "kmnist",
+      "seed": 808,
+      "num_clients": 6,
+      "k": 2,
+      "policy": "adaptive",
+      "submitted_sha256": "5243362a79fd11738e1e973dc97279c10f9a61e8ae1ee82d2e325b77d29648a7"
+    },
+    {
+      "id": "fashion_mnist--seed-606--n6--k2--top_k",
+      "dataset": "fashion_mnist",
+      "seed": 606,
+      "num_clients": 6,
+      "k": 2,
+      "policy": "top_k",
+      "submitted_sha256": "369c2658d5a0c3454b9ef80398d6e8fc78623aacab96b18aa3e5683b9774cbbb"
+    },
+    {
+      "id": "kmnist--seed-808--n6--k1--adaptive",
+      "dataset": "kmnist",
+      "seed": 808,
+      "num_clients": 6,
+      "k": 1,
+      "policy": "adaptive",
+      "submitted_sha256": "339bcd2ce6bc0416728379cf7a6be69336195f32520127d7e5740931d537f695"
+    },
+    {
+      "id": "mnist--seed-606--n6--k2--top_k",
+      "dataset": "mnist",
+      "seed": 606,
+      "num_clients": 6,
+      "k": 2,
+      "policy": "top_k",
+      "submitted_sha256": "4dbfc7bae1f4d7903ff34f72a0e51a0ebb396622211786b2e486d9c3f8b9025e"
+    },
+    {
+      "id": "mnist--seed-707--n6--k1--top_k",
+      "dataset": "mnist",
+      "seed": 707,
+      "num_clients": 6,
+      "k": 1,
+      "policy": "top_k",
+      "submitted_sha256": "952468a817c694838ffaa0185004b5f8b9fe52a7b31bdf96d390f9cb1ddf3476"
+    },
+    {
+      "id": "mnist--seed-707--n6--k2--adaptive",
+      "dataset": "mnist",
+      "seed": 707,
+      "num_clients": 6,
+      "k": 2,
+      "policy": "adaptive",
+      "submitted_sha256": "e868b5c9177919e132767ae17bfe3ed6335c7c8f72e38a36a34098529a22c1a5"
+    },
+    {
+      "id": "mnist--seed-808--n6--k2--adaptive",
+      "dataset": "mnist",
+      "seed": 808,
+      "num_clients": 6,
+      "k": 2,
+      "policy": "adaptive",
+      "submitted_sha256": "38d48da1b789dea9fa6c1da0920818bf5bb8065cb39fe8dba6b8be1fab796577"
+    },
+    {
+      "id": "fashion_mnist--seed-606--n6--k2--adaptive_bandit",
+      "dataset": "fashion_mnist",
+      "seed": 606,
+      "num_clients": 6,
+      "k": 2,
+      "policy": "adaptive_bandit",
+      "submitted_sha256": "2bb5020d27cd0449f5c59b179b2f02df6c2d33fd2909f624100723cbec9b4329"
+    },
+    {
+      "id": "kmnist--seed-606--n6--k1--top_k",
+      "dataset": "kmnist",
+      "seed": 606,
+      "num_clients": 6,
+      "k": 1,
+      "policy": "top_k",
+      "submitted_sha256": "e2e7730ae7e5b6711ca788d8a129a0c7e3f66e88c51d02e4f449a21626a30d92"
+    },
+    {
+      "id": "kmnist--seed-808--n6--k2--adaptive_v2",
+      "dataset": "kmnist",
+      "seed": 808,
+      "num_clients": 6,
+      "k": 2,
+      "policy": "adaptive_v2",
+      "submitted_sha256": "16ae3867a151b8a6048f61f731268cd28a9cc5219cfb2be92f2edc0c68313eaf"
+    },
+    {
+      "id": "kmnist--seed-808--n6--k2--top_k",
+      "dataset": "kmnist",
+      "seed": 808,
+      "num_clients": 6,
+      "k": 2,
+      "policy": "top_k",
+      "submitted_sha256": "5d17a0ed7d9169dc4894815e02b42fd28c9f631ddc237e0d5f6c80dfebc05876"
+    },
+    {
+      "id": "kmnist--seed-707--n6--k1--adaptive_bandit",
+      "dataset": "kmnist",
+      "seed": 707,
+      "num_clients": 6,
+      "k": 1,
+      "policy": "adaptive_bandit",
+      "submitted_sha256": "de4269cfdb4cde9fcc2dbf775b7448c9f2d8d0b4b328665b024376111b2658bc"
+    },
+    {
+      "id": "mnist--seed-606--n6--k1--adaptive",
+      "dataset": "mnist",
+      "seed": 606,
+      "num_clients": 6,
+      "k": 1,
+      "policy": "adaptive",
+      "submitted_sha256": "14833f3f148e208cd8622f39db194051cd248f78d260c90717dcf1728d9a90e5"
+    },
+    {
+      "id": "kmnist--seed-606--n6--k2--top_k",
+      "dataset": "kmnist",
+      "seed": 606,
+      "num_clients": 6,
+      "k": 2,
+      "policy": "top_k",
+      "submitted_sha256": "7e2d73745145237a399dc1e2e43c591e1a17cd55c3392cc6a8ecd0558944226f"
+    },
+    {
+      "id": "fashion_mnist--seed-707--n6--k1--adaptive_v2",
+      "dataset": "fashion_mnist",
+      "seed": 707,
+      "num_clients": 6,
+      "k": 1,
+      "policy": "adaptive_v2",
+      "submitted_sha256": "316b4b118ffcff3bb3ddde03066d7ec1e47a974e47d8a0d1c8d13d28efda9920"
+    },
+    {
+      "id": "fashion_mnist--seed-707--n6--k2--top_k",
+      "dataset": "fashion_mnist",
+      "seed": 707,
+      "num_clients": 6,
+      "k": 2,
+      "policy": "top_k",
+      "submitted_sha256": "9b575c27b1a38c7e573c467f9b0bfce50d23568f86f289a7a50059649b8d4464"
+    },
+    {
+      "id": "fashion_mnist--seed-707--n6--k2--adaptive",
+      "dataset": "fashion_mnist",
+      "seed": 707,
+      "num_clients": 6,
+      "k": 2,
+      "policy": "adaptive",
+      "submitted_sha256": "65bdd4a68a6e83e28356dbde658af2528d93f5d396f0792611eddb9dc5281e6f"
+    },
+    {
+      "id": "mnist--seed-808--n6--k2--adaptive_bandit",
+      "dataset": "mnist",
+      "seed": 808,
+      "num_clients": 6,
+      "k": 2,
+      "policy": "adaptive_bandit",
+      "submitted_sha256": "8715390768c4fd1ebf7183620b15114ede721d6647d190285b99367244400559"
+    },
+    {
+      "id": "fashion_mnist--seed-707--n6--k1--top_k",
+      "dataset": "fashion_mnist",
+      "seed": 707,
+      "num_clients": 6,
+      "k": 1,
+      "policy": "top_k",
+      "submitted_sha256": "dbada4cef7a11b3296519303c63e88a68988a2ead23fc69c472d802b98832d37"
+    },
+    {
+      "id": "kmnist--seed-707--n6--k2--adaptive",
+      "dataset": "kmnist",
+      "seed": 707,
+      "num_clients": 6,
+      "k": 2,
+      "policy": "adaptive",
+      "submitted_sha256": "e27b2b653b3b6ed568e4b58eaa09f33afa33a1faa428ec1a5d093762c3953098"
+    },
+    {
+      "id": "fashion_mnist--seed-808--n6--k2--adaptive",
+      "dataset": "fashion_mnist",
+      "seed": 808,
+      "num_clients": 6,
+      "k": 2,
+      "policy": "adaptive",
+      "submitted_sha256": "4a97accb7a732f1883e3d2f4d280131c2de5440b91354551617f64c88c428523"
+    },
+    {
+      "id": "fashion_mnist--seed-808--n6--k2--adaptive_v2",
+      "dataset": "fashion_mnist",
+      "seed": 808,
+      "num_clients": 6,
+      "k": 2,
+      "policy": "adaptive_v2",
+      "submitted_sha256": "8d226fc3b38f05bee6cdbe469a0690a9c9da83388966539a5ae89dec18de6ce3"
+    },
+    {
+      "id": "kmnist--seed-707--n6--k2--top_k",
+      "dataset": "kmnist",
+      "seed": 707,
+      "num_clients": 6,
+      "k": 2,
+      "policy": "top_k",
+      "submitted_sha256": "c3d3042b5fae93156dd1eadcdb6e4e7d7dc1dd7c86c96507cd8a39d0227fb0ce"
+    },
+    {
+      "id": "kmnist--seed-707--n6--k2--adaptive_bandit",
+      "dataset": "kmnist",
+      "seed": 707,
+      "num_clients": 6,
+      "k": 2,
+      "policy": "adaptive_bandit",
+      "submitted_sha256": "490e5262c67978814dd4765144d3dfd28bbf752ebafde055e4389f4f01890f44"
+    },
+    {
+      "id": "fashion_mnist--seed-707--n6--k1--adaptive_bandit",
+      "dataset": "fashion_mnist",
+      "seed": 707,
+      "num_clients": 6,
+      "k": 1,
+      "policy": "adaptive_bandit",
+      "submitted_sha256": "f838c10287c4da6c55beb11778ea5a91083318bfc3d194e24da4201930913ba2"
+    },
+    {
+      "id": "fashion_mnist--seed-808--n6--k1--adaptive_v2",
+      "dataset": "fashion_mnist",
+      "seed": 808,
+      "num_clients": 6,
+      "k": 1,
+      "policy": "adaptive_v2",
+      "submitted_sha256": "7b784ca20a5d1222f9ef906c5d163434ecc47d1e0efee456aeffebf158026fed"
+    },
+    {
+      "id": "mnist--seed-606--n6--k2--adaptive",
+      "dataset": "mnist",
+      "seed": 606,
+      "num_clients": 6,
+      "k": 2,
+      "policy": "adaptive",
+      "submitted_sha256": "fcf6cd280ed8ec85353daa19fc4921fe084a32c69c0c99cbe5db557aa4c0afe3"
+    },
+    {
+      "id": "fashion_mnist--seed-707--n6--k1--adaptive",
+      "dataset": "fashion_mnist",
+      "seed": 707,
+      "num_clients": 6,
+      "k": 1,
+      "policy": "adaptive",
+      "submitted_sha256": "72b677255c74ba8a4a845381cfb5379e07d59a86af1a7923b985f06c89304b9c"
+    },
+    {
+      "id": "mnist--seed-707--n6--k1--adaptive_bandit",
+      "dataset": "mnist",
+      "seed": 707,
+      "num_clients": 6,
+      "k": 1,
+      "policy": "adaptive_bandit",
+      "submitted_sha256": "f108bbb759d438ec0a1bec395c81af3bf1f6c5624f2afc50e718bf09751d7cab"
+    },
+    {
+      "id": "mnist--seed-808--n6--k2--adaptive_v2",
+      "dataset": "mnist",
+      "seed": 808,
+      "num_clients": 6,
+      "k": 2,
+      "policy": "adaptive_v2",
+      "submitted_sha256": "a5952f81f03895c48243e5b575d82a5e84235e514e9626c7a15f825385cd01f0"
+    },
+    {
+      "id": "fashion_mnist--seed-606--n6--k1--adaptive_bandit",
+      "dataset": "fashion_mnist",
+      "seed": 606,
+      "num_clients": 6,
+      "k": 1,
+      "policy": "adaptive_bandit",
+      "submitted_sha256": "49706e5679c3a33ce74bd70590b69ccb0af46bd79a3b8c068b26ba7c60bb40d8"
+    },
+    {
+      "id": "fashion_mnist--seed-808--n6--k1--top_k",
+      "dataset": "fashion_mnist",
+      "seed": 808,
+      "num_clients": 6,
+      "k": 1,
+      "policy": "top_k",
+      "submitted_sha256": "80d3e79f46a26bfb316b90972d4644facebebdc669db4ef5e0161d2197e793bb"
+    },
+    {
+      "id": "fashion_mnist--seed-808--n6--k1--adaptive",
+      "dataset": "fashion_mnist",
+      "seed": 808,
+      "num_clients": 6,
+      "k": 1,
+      "policy": "adaptive",
+      "submitted_sha256": "44c2507464e1ad8d0481144675032f4197d5b45fa24c3ad08589b96603128792"
+    },
+    {
+      "id": "fashion_mnist--seed-707--n6--k2--adaptive_v2",
+      "dataset": "fashion_mnist",
+      "seed": 707,
+      "num_clients": 6,
+      "k": 2,
+      "policy": "adaptive_v2",
+      "submitted_sha256": "96f2de5125d0921b16dfd4629f9a7d0397ea9de8c6376ed0e6c0e9a152641483"
+    },
+    {
+      "id": "fashion_mnist--seed-808--n6--k1--adaptive_bandit",
+      "dataset": "fashion_mnist",
+      "seed": 808,
+      "num_clients": 6,
+      "k": 1,
+      "policy": "adaptive_bandit",
+      "submitted_sha256": "97547419757b2676179fd00b4c67813b8d61307253c804e2218241fdf8367dd8"
+    },
+    {
+      "id": "mnist--seed-606--n6--k1--adaptive_bandit",
+      "dataset": "mnist",
+      "seed": 606,
+      "num_clients": 6,
+      "k": 1,
+      "policy": "adaptive_bandit",
+      "submitted_sha256": "dfa068be8f14fe036979b045d8dd7d60b8eb53df71cb348f90fe233b227db5ba"
+    },
+    {
+      "id": "mnist--seed-606--n6--k2--adaptive_bandit",
+      "dataset": "mnist",
+      "seed": 606,
+      "num_clients": 6,
+      "k": 2,
+      "policy": "adaptive_bandit",
+      "submitted_sha256": "fd525161e54e44801dc8aec516da430edb530cd75e57df997575450c959b25f9"
+    },
+    {
+      "id": "kmnist--seed-707--n6--k1--adaptive",
+      "dataset": "kmnist",
+      "seed": 707,
+      "num_clients": 6,
+      "k": 1,
+      "policy": "adaptive",
+      "submitted_sha256": "56dcbfd6d917ee79537d1954fd3a23763c5f90101cb2046baa0b578368ed7413"
+    },
+    {
+      "id": "kmnist--seed-707--n6--k1--top_k",
+      "dataset": "kmnist",
+      "seed": 707,
+      "num_clients": 6,
+      "k": 1,
+      "policy": "top_k",
+      "submitted_sha256": "1bd9cae5a2fe5f96b66dd708940fce775b189146193ee70543115735af11501b"
+    },
+    {
+      "id": "fashion_mnist--seed-808--n6--k2--top_k",
+      "dataset": "fashion_mnist",
+      "seed": 808,
+      "num_clients": 6,
+      "k": 2,
+      "policy": "top_k",
+      "submitted_sha256": "72bbca75e2a84cbe23963941f038599b9df53d864eb9eb0a436f5237ac883d5e"
+    },
+    {
+      "id": "kmnist--seed-606--n6--k1--adaptive_v2",
+      "dataset": "kmnist",
+      "seed": 606,
+      "num_clients": 6,
+      "k": 1,
+      "policy": "adaptive_v2",
+      "submitted_sha256": "3412151aa083a98dce7a1513a87a98acd49939ec93da3709a758464bf15e07d6"
+    },
+    {
+      "id": "mnist--seed-808--n6--k1--adaptive",
+      "dataset": "mnist",
+      "seed": 808,
+      "num_clients": 6,
+      "k": 1,
+      "policy": "adaptive",
+      "submitted_sha256": "02c9a70b96d4c1d40ece839bd47d9f334dfd366fdf6e0e11f0b760498aade810"
+    },
+    {
+      "id": "fashion_mnist--seed-606--n6--k1--top_k",
+      "dataset": "fashion_mnist",
+      "seed": 606,
+      "num_clients": 6,
+      "k": 1,
+      "policy": "top_k",
+      "submitted_sha256": "cc97d9c3b4050912a400fa9ccd82b6c03d9ea35dab8f9d628554351166bf8b49"
+    },
+    {
+      "id": "kmnist--seed-606--n6--k2--adaptive_v2",
+      "dataset": "kmnist",
+      "seed": 606,
+      "num_clients": 6,
+      "k": 2,
+      "policy": "adaptive_v2",
+      "submitted_sha256": "52f92ff5a074f65d238ece99b5b03c510916196babe41f86e4e6d41ddee2c934"
+    },
+    {
+      "id": "mnist--seed-707--n6--k1--adaptive_v2",
+      "dataset": "mnist",
+      "seed": 707,
+      "num_clients": 6,
+      "k": 1,
+      "policy": "adaptive_v2",
+      "submitted_sha256": "e8bfacf4d00cdbd85928a8c18841d2be0ba5c7d6fb2992a5acc1993c4d3a7110"
+    },
+    {
+      "id": "mnist--seed-707--n6--k2--top_k",
+      "dataset": "mnist",
+      "seed": 707,
+      "num_clients": 6,
+      "k": 2,
+      "policy": "top_k",
+      "submitted_sha256": "27c04e05d566e4cf0b3b04cc33e814ca43a4c1b247acfd6afff444c83cb1316f"
+    },
+    {
+      "id": "fashion_mnist--seed-606--n6--k1--adaptive_v2",
+      "dataset": "fashion_mnist",
+      "seed": 606,
+      "num_clients": 6,
+      "k": 1,
+      "policy": "adaptive_v2",
+      "submitted_sha256": "85ae07736e74b5c4634fd8186f4263d9dddd84d766c9f93dc30f391e264a4dfd"
+    },
+    {
+      "id": "fashion_mnist--seed-606--n6--k1--adaptive",
+      "dataset": "fashion_mnist",
+      "seed": 606,
+      "num_clients": 6,
+      "k": 1,
+      "policy": "adaptive",
+      "submitted_sha256": "34aba10fc93c2b68d47ce3b17f7aa8675195afe9809a6e8d44afdd891218a6b7"
+    },
+    {
+      "id": "kmnist--seed-808--n6--k1--top_k",
+      "dataset": "kmnist",
+      "seed": 808,
+      "num_clients": 6,
+      "k": 1,
+      "policy": "top_k",
+      "submitted_sha256": "dbcf8d17a5c0c34b82077d1ab420f83c16b1aab5495448552e13e4da124d2ca0"
+    },
+    {
+      "id": "mnist--seed-606--n6--k2--adaptive_v2",
+      "dataset": "mnist",
+      "seed": 606,
+      "num_clients": 6,
+      "k": 2,
+      "policy": "adaptive_v2",
+      "submitted_sha256": "e28aefec6d20e87393e5e27e941fac08a42ab29cae30e7acb7669834aa81dda9"
+    }
+  ],
+  "profile": {
+    "seed": 606,
+    "num_clients": 6,
+    "rounds": 60,
+    "local_steps": 2,
+    "batch_size": 16,
+    "learning_rate": 0.05,
+    "own_weight": 0.5,
+    "k": 1,
+    "history_window": 20,
+    "train_per_client": 128,
+    "validation_per_client": 64,
+    "test_samples": 512,
+    "hidden_size": 32,
+    "policy": "top_k",
+    "exploration_probability": 0.1,
+    "adaptive_history_window": 10,
+    "adaptive_loss_window": 6,
+    "adaptive_warmup_rounds": 10,
+    "adaptive_patience": 3,
+    "adaptive_entropy_threshold": 0.5,
+    "adaptive_min_relative_improvement": 0.01,
+    "adaptive_exploration_probability": 0.5,
+    "adaptive_exploration_rounds": 3,
+    "adaptive_cooldown_rounds": 5,
+    "adaptive_v2_min_probability": 0.25,
+    "adaptive_v2_max_probability": 0.75,
+    "adaptive_v2_min_rounds": 2,
+    "adaptive_v2_max_rounds": 5,
+    "bandit_alpha": 0.1,
+    "bandit_epsilon": 0.1,
+    "bandit_ridge": 1.0,
+    "utility_probe_interval": 10,
+    "num_collaborators": 1,
+    "similarity_metric": "sum_tensor_l2",
+    "aggregation_rule": "uniform_self_and_peers",
+    "dataset": "mnist",
+    "model": "mlp",
+    "partition": "label_skew",
+    "labels_per_client": 4,
+    "device": "cpu",
+    "data_dir": "/Users/diimensxl/Projects/peershift/backend/data"
+  },
+  "code_revision": "e3b2801e54a3c048a5ecc346df43de5f71c31789",
+  "code_worktree_dirty": true,
+  "code_source_sha256": "259ec4defaf642b28f624895081aa65f1999d3560c435c78a1c95e56b6961dab",
+  "driver_sha256": "c2d4152265e6283344854046f5fc23bb2b675f14798ea1734ed0a3f488997606",
+  "base_driver_sha256": "55b95aa828d6510239b2e257c780f5d9ffa005a4c060bb41623c18700eafbebc",
+  "transport_driver_sha256": "91e61469a0e096bc58afd2f8b18a05239636009a90ba45f5395e40a29b0924fc",
+  "analysis": "Local controller-validation only; no heldout metric access, threshold tuning or selective dropping",
+  "bandit": "Per-client online LinUCB reset each job; alpha=.1 epsilon=.1 ridge=1; six fixed features; clipped relative chosen-merge reward; forced rounds do not update; one outside round then cooldown/fresh-window reset",
+  "utility": "All policies, zero-based rounds10/20/30/40/50, all6clients, independent sampled inside/outside one-peer merges; 2 extra validation passes/checkpoint; no live feedback or RNG mutation",
+  "calibration": "Describe warning vs immediate sampled utility by N/K, never relabel as harmful-collapse truth or tune thresholds on this matrix",
+  "primary": "Final macro local-validation loss; paired seed differences, mean and sample SD; report all seeds and adverse cases",
+  "limitations": [
+    "3 seeds, small label-restricted local data, single host",
+    "online bandit changes gating, dose and learning together; no isolated trigger improvement claim",
+    "chosen-merge reward is not a causal advantage over TopK",
+    "probe utility is immediate and sampled, not long-horizon recovery",
+    "no superiority, detector-accuracy, wire-byte or multihost claims"
+  ],
+  "runtime_limits": {
+    "job_seconds": 120,
+    "matrix_seconds": 1800
+  }
+}
