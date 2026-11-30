@@ -158,3 +158,7 @@ Use `partition="label_skew"` with `labels_per_client` to assign fixed-size class
 ## Adaptive PeerShift policy
 
 `policy="adaptive"` combines persistent concentration with insufficient local validation improvement, temporarily explores outside Top-K, then cools down. It uses existing neural-network training and one collaborator in both serial/MPI runners. See [adaptive exploration instructions](docs/ADAPTIVE_EXPLORATION.md) for matched example configs, untuned thresholds, state timing, logs and testing. Held-out test results never enter decisions.
+
+## Selectable Adaptive V2
+
+V1 (`adaptive`) is preserved alongside the experimental `adaptive_v2` policy. V2 freezes a bounded exploration probability/duration from the trigger's entropy/progress margins, keeps existing observation separation and one-peer budgets, and records episode horizons/outcomes without reward feedback. Serial/MPI IID/non-IID paths and the dashboard support both versions. Saved-run comparisons verify shared settings/provenance/partitions/budgets when available and remain descriptive. Controlled multi-seed evaluation, tuning, and probability-only/duration-only ablations remain future work; neither version is declared superior.

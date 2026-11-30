@@ -75,3 +75,11 @@ node --test frontend/tests/*.test.cjs
 ```
 
 If Node is absent, an isolated temporary runtime can be used with `uv run --no-project --with nodejs-wheel node --test frontend/tests/*.test.cjs`. It is a development tool only, not a frontend or backend runtime dependency. Browser QA should additionally cover folder/file imports, invalid input recovery, client filtering, report download and narrow layouts.
+
+## Choose and compare adaptive versions
+
+The policy selector offers **Adaptive V1 · fixed episodes** (`adaptive`) and **Adaptive V2 · variable episodes** (`adaptive_v2`). V1 remains the default and keeps its previous behavior. V2 uses the same warning rule, but fixes each episode's probability within 0.25–0.75 and duration within 2–5 rounds from trigger margins. It does not learn a reward model. The fixed settings panel lists both versions' settings.
+
+Run V1, open its finished saved experiment, and click **Pin current run** below Findings. Run/open V2 with matching settings. The comparison always covers all clients, displays measured outcomes/work, and flags differing or unavailable provenance, partitions and budgets. Manual file imports may include `partitions.json` for matching evidence. The pin stays in browser memory until refresh; selecting another saved run does not mutate it. Incomplete runs and synthetic demos cannot be pinned.
+
+Comparison findings remain descriptive, even when settings match; multiple paired seeds are needed for a policy conclusion. Expanded controller data shows V2 sizing and trigger reasons. Exported reports include the pinned run's summary/config and matching warnings. See [the controller guide](../docs/ADAPTIVE_EXPLORATION.md#adaptive-v2-variable-episode-sizing).

@@ -140,3 +140,7 @@ Use `partition="label_skew"` with `labels_per_client` to assign fixed-size class
 ## Adaptive PeerShift policy
 
 `policy="adaptive"` combines persistent concentration with insufficient local validation improvement, temporarily explores outside Top-K, then cools down. It uses existing neural-network training and one collaborator in both serial/MPI runners. See [adaptive exploration instructions](docs/ADAPTIVE_EXPLORATION.md) for matched example configs, untuned thresholds, state timing, logs and testing. Held-out test results never enter decisions.
+
+## Adaptive controller versions
+
+The original `adaptive` policy remains selectable as V1. `adaptive_v2` shares its joint warning and state machine, with bounded probability/duration chosen once per episode from trigger margins. Both work in serial/MPI IID and label-skew training. The dashboard can pin a finished run and compare another run's results, checking settings, saved partitions, provenance and work budgets. V2 is an untuned rule-based variant; improvement over V1 remains an experimental question. See [version details and comparison instructions](docs/ADAPTIVE_EXPLORATION.md#adaptive-v2-variable-episode-sizing).

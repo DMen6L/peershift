@@ -4,6 +4,7 @@ from dataclasses import asdict
 import hashlib
 from importlib.metadata import version
 import json
+from .adaptive_v2 import ADAPTIVE_POLICIES
 from pathlib import Path
 import platform
 import random
@@ -113,7 +114,7 @@ def run_mpi_training(config_path, output, datasets=None, download=False):
             if rank == 0:
                 streams = {name: stack.enter_context((output/f'{name}.jsonl').open('w'))
                            for name in ('evaluations', 'selections', 'aggregation', 'exchanges')}
-                if config.policy=='adaptive':
+                if config.policy in ADAPTIVE_POLICIES:
                     streams['controller']=stack.enter_context((output/'controller.jsonl').open('w'))
             def evaluation(round_index):
                 val, _ = evaluate(client.model, client.validation)
@@ -245,13 +246,13 @@ def run_mpi_training(config_path, output, datasets=None, download=False):
                         for name, key in (('selections','selection'), ('evaluations','evaluation'),
                                           ('aggregation','aggregation')):
                             streams[name].write(json.dumps(record[key])+'\n')
-                        if config.policy=='adaptive':
+                        if config.policy in ADAPTIVE_POLICIES:
                             streams['controller'].write(json.dumps(record['controller'])+'\n')
                             controller_records.append(record['controller'])
                         benefits.append(record['aggregation']['aggregation_benefit'])
                         round_records.append(record['exchange'])
                         final_evaluations.append(record['evaluation'])
-                    for name in ('selections', 'evaluations', 'aggregation') + (('controller',) if config.policy=='adaptive' else ()):
+                    for name in ('selections', 'evaluations', 'aggregation') + (('controller',) if config.policy in ADAPTIVE_POLICIES else ()):
                         streams[name].flush()
                     logging_write_seconds = MPI.Wtime()-writing_started
                 completion_started = MPI.Wtime()
@@ -299,7 +300,7 @@ def run_mpi_training(config_path, output, datasets=None, download=False):
                            final_mean_test_accuracy=sum(row['test_accuracy'] for row in final_evaluations)/size,
                            final_mean_test_loss=sum(row['test_loss'] for row in final_evaluations)/size,
                            **totals, **_benefit_summary(benefits))
-            if config.policy=='adaptive':summary.update(controller_summary(controller_records))
+            if config.policy in ADAPTIVE_POLICIES:summary.update(controller_summary(controller_records))
             if 'partition_info' in partitions:
                 summary['partition_info'] = partitions['partition_info']
             partition_line = f'Data partition: {config.partition}'

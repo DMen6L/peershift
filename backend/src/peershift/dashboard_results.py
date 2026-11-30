@@ -1,5 +1,6 @@
 """Read committed round prefixes without exposing partially flushed MPI logs."""
 import json
+from .adaptive_v2 import ADAPTIVE_POLICIES
 
 LOGS = ('selections', 'evaluations', 'aggregation', 'controller', 'exchanges')
 
@@ -27,7 +28,7 @@ def snapshot(directory, config, *, final=False):
                     records.append(row)
         rows[name] = records
     required = ['selections', 'evaluations', 'aggregation']
-    if config['policy'] == 'adaptive':
+    if config['policy'] in ADAPTIVE_POLICIES:
         required.append('controller')
     n = config['num_clients']
     # A duplicate cannot stand in for a missing client's record.
@@ -55,6 +56,13 @@ def snapshot(directory, config, *, final=False):
     if manifest.exists():
         try:
             files['manifest.json'] = json.dumps(json.loads(manifest.read_text()))
+        except json.JSONDecodeError:
+            if final:
+                raise
+    partitions = directory/'partitions.json'
+    if partitions.exists():
+        try:
+            files['partitions.json'] = json.dumps(json.loads(partitions.read_text()))
         except json.JSONDecodeError:
             if final:
                 raise
