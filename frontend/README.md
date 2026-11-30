@@ -1,6 +1,35 @@
 # PeerShift experiment explorer
 
-A local, read-only dashboard for saved PeerShift runs. No build, npm installation, backend API, training launch, or external service is required. Files are read in browser memory, never uploaded or persisted. Refreshing returns to the clearly labelled synthetic demo.
+A local dashboard for saved PeerShift runs and small MPI experiments. No frontend build or npm installation is required. Manual file imports stay in browser memory. The optional local service launches training and saves its results on this computer.
+
+## Configure and run MPI training
+
+From the source repository root, install the existing optional dependencies in a compatible MPI environment:
+
+```sh
+uv sync --project backend --extra learning --extra mpi --locked
+uv run --project backend --extra learning --extra mpi peershift dashboard
+```
+
+Open **http://127.0.0.1:8000**. Use **New experiment** to choose seed, **2–6 clients**, **1–100 rounds**, policy and IID/label-skew distribution. K controls the candidate pool for Top-K/fixed/adaptive; closest alone supports multiple actual collaborators. Random and closest do not use K. The dataset is MNIST; the compact model/data/training budget and controller defaults are displayed and fixed for this increment. The client limit applies to dashboard launches, not existing CLI commands or imported runs.
+
+The service requires cached MNIST. If it is missing, explicitly download it once:
+
+```sh
+uv run --project backend --extra learning python -c "from torchvision.datasets import MNIST; MNIST('backend/data', train=True, download=True); MNIST('backend/data', train=False, download=True)"
+```
+
+The service never installs dependencies or downloads datasets. Missing setup and MPI process failures appear in status/output. Runs have a 15-minute timeout; cancellation and orderly shutdown terminate the owned MPI process group. macOS/Linux POSIX execution and a source checkout containing `frontend/` are required.
+
+One job runs at a time. Results are saved under ignored `backend/runs/dashboard/<job-id>/`: submitted `config.toml`, `job.json`, `process.log`, and the standard MPI artifacts under `results/`. Use `--output-root <directory>` or `--port <port>` to change service options. A store lock prevents two services from managing the same output directory. Full process output is saved on disk; the browser shows only the last 16 KiB. Stop the service with Ctrl+C.
+
+The page polls every second, exposes only contiguous rounds with complete per-client selection/evaluation/aggregation/controller records, and preserves your client filter as plots update. Initial evaluations can appear before the first completed round. A completed run loads its final summary; failed/cancelled runs retain available completed rounds. Switching to the demo or importing files pauses the live plot view without cancelling training. Select a saved local experiment to resume viewing it.
+
+Refresh reconnects to the running/latest saved job. Server restart marks unfinished previous jobs interrupted and does not adopt their old process IDs. After an ungraceful server kill, confirm any surviving MPI processes have stopped before launching another service; fault recovery is not provided.
+
+The loopback API uses same-origin/token checks and accepts only the listed form settings, not commands or paths. It provides `GET /api/session`, `GET/POST /api/runs`, `GET /api/runs/<id>` (status plus saved-file snapshot), and `POST /api/runs/<id>/cancel`. Do not expose this development service through a public proxy.
+
+## View saved files without the service
 
 From the repository root:
 
@@ -37,7 +66,7 @@ run_output=$(mktemp -d /tmp/peershift-view.XXXXXX)
 uv run --project backend peershift simulate --config backend/configs/default.toml --output "$run_output"
 ```
 
-Then import that folder. Learning panels will explain that this run contains no model evaluations. For actual learning curves, import an existing small training run; see [adaptive examples](../docs/ADAPTIVE_EXPLORATION.md). The dashboard does not alter selection, detection, training, aggregation, or MPI behavior.
+Then import that folder. Learning panels will explain that this run contains no model evaluations. For actual learning curves, import an existing small training run; see [adaptive examples](../docs/ADAPTIVE_EXPLORATION.md). The launcher reuses existing MPI training and does not alter selection, detection, training, aggregation, or transport semantics.
 
 Frontend data tests use Node.js 18+ and its built-in test runner, with no npm dependencies:
 

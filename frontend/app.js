@@ -102,7 +102,7 @@
     const c = run.config, s = run.summary;
     $('run-name').textContent = run.name;
     $('source-banner').className = `source-banner${run.demo ? ' demo' : ''}`;
-    $('source-banner').innerHTML = run.demo ? '<strong>Illustrative demo · synthetic data</strong>Use this to explore the interface. These curves and triggers are not experimental findings.' : '<strong>Local result files loaded</strong>Read-only view. Files are processed in your browser and are not uploaded or changed.';
+    $('source-banner').innerHTML = run.demo ? '<strong>Illustrative demo · synthetic data</strong>Use this to explore the interface. These curves and triggers are not experimental findings.' : run.jobId ? '<strong>Local MPI experiment</strong>Plots show completed rounds from the local training service. Partial runs do not have final summaries.' : '<strong>Local result files loaded</strong>Read-only view. Files are processed in your browser and are not uploaded or changed.';
     const execution = run.demo ? 'Demonstration' : run.exchanges.length || s.discovery_sent_model_messages !== undefined || run.manifest.mpi_library ? 'MPI' : run.evaluations.length ? 'Learning run' : 'Selection run';
     $('run-tags').innerHTML = [c.policy ?? 'policy not recorded', c.partition ?? 'partition not recorded', execution, `Seed ${c.seed ?? 'not recorded'}`].map(t => `<span>${escape(t)}</span>`).join('');
     for (const node of document.querySelectorAll('.scope-note')) node.textContent = client === null ? 'All clients · mean of available values' : `Client ${client}`;
@@ -146,9 +146,11 @@
     document.documentElement.dataset.ready = 'true';
   }
 
-  function load(next) {
-    run = next; client = null;
+  function load(next, preserveClient = false) {
+    run = next;
+    if (!preserveClient) client = null;
     $('client-select').innerHTML = '<option value="all">All clients · mean</option>' + Array.from({ length: run.config.num_clients }, (_, i) => `<option value="${i}">Client ${i}</option>`).join('');
+    $('client-select').value = client === null ? 'all' : String(client);
     $('error').hidden = true;
     render();
   }
@@ -174,6 +176,7 @@
       const files = Object.create(null);
       for (const [key, file] of chosen) files[key] = await file.text();
       load(D.parseRun(files, name));
+      document.dispatchEvent(new Event('peershift:manual-view'));
     } catch (error) {
       $('error').textContent = `Could not open this run: ${error.message} The previous view is unchanged.`;
       $('error').hidden = false;
@@ -187,7 +190,7 @@
   $('files-button').addEventListener('click', () => $('files-input').click());
   for (const id of ['folder-input', 'files-input']) $(id).addEventListener('change', event => { if (event.target.files.length) importFiles(event.target.files); });
   $('client-select').addEventListener('change', event => { client = event.target.value === 'all' ? null : Number(event.target.value); render(); });
-  $('demo-button').addEventListener('click', () => load(globalThis.PeerShiftDemo.makeDemo()));
+  $('demo-button').addEventListener('click', () => { load(globalThis.PeerShiftDemo.makeDemo()); document.dispatchEvent(new Event('peershift:manual-view')); });
   $('export-button').addEventListener('click', () => {
     const { selected, evaluations, aggregation, controller, matrix, ...findings } = analysis;
     const report = { source: run.name, illustrative_demo: run.demo, scope: client === null ? 'all clients' : `client ${client}`,
@@ -200,4 +203,9 @@
     document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   load(run);
+  document.addEventListener('peershift:job-results', event => {
+    const next = D.parseRun(event.detail.files, `MPI experiment ${event.detail.id.slice(0, 8)}`);
+    next.jobId = event.detail.id;
+    load(next, run.jobId === next.jobId);
+  });
 })();

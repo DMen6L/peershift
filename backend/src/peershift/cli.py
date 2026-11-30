@@ -7,6 +7,9 @@ from .simulation import Config, run
 def main():
     parser = argparse.ArgumentParser(prog='peershift')
     commands = parser.add_subparsers(dest='command', required=True)
+    dashboard = commands.add_parser('dashboard', help='Configure and launch small MPI experiments locally')
+    dashboard.add_argument('--port', type=int, default=8000)
+    dashboard.add_argument('--output-root', help='Directory for dashboard job artifacts')
     for name, help_text in (
         ('simulate', None),
         ('train', None),
@@ -21,7 +24,12 @@ def main():
             command.add_argument('--download', action='store_true')
     args = parser.parse_args()
     try:
-        if args.command == "mpi-train":
+        if args.command == 'dashboard':
+            from .dashboard import serve
+            if not 1 <= args.port <= 65535:
+                parser.error('Port must be between 1 and 65535')
+            serve(args.port, args.output_root)
+        elif args.command == "mpi-train":
             try:
                 from .mpi_training import run_mpi_training
                 import_module('mpi4py.MPI')

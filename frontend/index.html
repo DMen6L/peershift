@@ -10,6 +10,7 @@
   <script src="data.js" defer></script>
   <script src="demo.js" defer></script>
   <script src="app.js" defer></script>
+  <script src="launcher.js" defer></script>
 </head>
 <body>
   <aside class="sidebar">
@@ -23,7 +24,7 @@
       <a href="#configuration">Configuration <span>05</span></a>
     </nav>
     <div class="sidebar-note"><span class="sidebar-label">THE QUESTION</span><p>Can changing collaborators help when learning stalls?</p><small>Decentralized learning.<br>Local decisions. Measurable evidence.</small></div>
-    <div class="local-note"><span aria-hidden="true">◉</span> Local experiment viewer<small>Your files stay in this browser.</small></div>
+    <div class="local-note"><span aria-hidden="true">◉</span> Local experiment workspace<small>Saved runs and local MPI training.</small></div>
   </aside>
   <main id="overview">
     <header class="topbar"><span>PeerShift / <strong>Experiment explorer</strong></span><span class="tag">RESEARCH PROTOTYPE</span></header>
@@ -35,6 +36,33 @@
     <input id="files-input" type="file" accept=".toml,.json,.jsonl" multiple hidden>
     <div class="import-help">Choose the output folder from <code>simulate</code>, <code>train</code>, or <code>mpi-train</code>. <button id="files-button" class="text-button">Choose individual files instead</button></div>
     <div id="error" role="alert" hidden></div>
+    <section class="panel launch-panel" aria-labelledby="launch-title">
+      <div class="panel-heading"><h2 id="launch-title">New experiment</h2><span class="tag">LOCAL MPI · MAX 6 CLIENTS</span></div>
+      <p id="service-status" class="chart-note" role="status">Connecting to local experiment service…</p>
+      <form id="launch-form">
+        <fieldset id="launch-fields" disabled>
+          <div class="launch-grid">
+            <label>Seed<input name="seed" type="number" min="0" max="2147483647" step="1" value="42" required></label>
+            <label>Clients<input name="num_clients" type="number" min="2" max="6" step="1" value="3" required></label>
+            <label>Rounds<input name="rounds" type="number" min="1" max="100" step="1" value="30" required></label>
+            <label>Dataset<select disabled aria-label="Dataset"><option>MNIST</option></select></label>
+            <label>Policy<select name="policy"><option value="adaptive">Adaptive PeerShift</option><option value="top_k">Top-K</option><option value="random">Uniform random</option><option value="fixed_exploration">Fixed exploration</option><option value="closest">Closest collaborators</option></select></label>
+            <label>Top-K candidate pool<input name="k" type="number" min="1" max="2" step="1" value="1" required></label>
+            <label>Actual collaborators<input name="num_collaborators" type="number" min="1" max="2" step="1" value="1" required disabled></label>
+            <label>Distribution<select name="partition"><option value="iid">IID</option><option value="label_skew">Non-IID · label-skew</option></select></label>
+            <label>Labels per client<input name="labels_per_client" type="number" min="1" max="10" step="1" value="4" required disabled></label>
+          </div>
+          <p id="form-explanation" class="chart-note"></p>
+          <details class="fixed-profile"><summary>Fixed training settings</summary><p>CPU MLP, hidden size 16, 2 local steps per round, batch size 16, learning rate 0.05. Per client: 64 training and 16 validation examples; held-out test: 64 examples. Summed tensor-L2 similarity, uniform self-plus-peer averaging. Fixed exploration probability: 0.1.</p><p>Adaptive defaults: 10-selection history, 6-loss window, warmup 10, patience 3, entropy threshold 0.5, minimum relative improvement 0.01, exploration probability 0.5 for 3 rounds, cooldown 5. Thresholds remain untuned.</p></details>
+          <button class="primary" type="submit" id="launch-button">Start MPI training</button>
+        </fieldset>
+      </form>
+      <p id="launch-error" class="error" role="alert" hidden></p>
+      <div class="job-controls"><label>Saved local experiments<select id="job-select"><option value="">Select an experiment</option></select></label><button id="cancel-button" class="secondary" disabled>Cancel training</button></div>
+      <p id="job-status" role="status" aria-live="polite">No experiment selected.</p>
+      <progress id="job-progress" value="0" max="100" aria-label="Completed training rounds"></progress>
+      <details><summary>Process output</summary><pre id="process-output">No output yet.</pre></details>
+    </section>
     <div id="source-banner" class="source-banner" role="status" aria-live="polite"></div>
     <section class="run-heading"><div><h2 id="run-name"></h2><div id="run-tags" class="tags"></div></div><label class="client-control">Display scope<select id="client-select" aria-label="Filter plots and findings by client"><option value="all">All clients · mean</option></select></label></section>
     <div id="warnings" class="warnings" aria-live="polite"></div>
